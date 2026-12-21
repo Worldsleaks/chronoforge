@@ -185,3 +185,44 @@ python validation/reconcile_csv.py udm-case examples/udm-search/search.csv --log
 The workspace's **Undated observations** view uses local indexed pagination. The observations command and token-protected GET /api/observations filter by log type, HTTP method/status, action class and exact IP in a specified UDM role (default principal), or observation UID. No source IP is asserted to be the original client behind a proxy. Comma-separated IP tokens are independently validated; invalid token counts and raw fields are retained. The action classes distinguish allow, block, failure, mixed, unknown and other; repeating a reported action does not increase the row count. HTTP status is not a compromise verdict, a vendor action is not equivalent to a unique request, and source rows are not deduplicated across products.
 
 Untimed observations are excluded from timeline exports, graphs, temporal correlation, event-only notes and ATT&CK mapping; a re-export with actual timestamps is necessary for temporal analysis. Source rows, including undated rows, can be reconciled exactly with the local CSV. Never upload production evidence, original exports or private cases to a public repository.
+
+
+## 0.9.4 — Traffic intelligence
+
+Run `chronoforge traffic CASE --method GET --action block`, optionally with `--ip 192.0.2.1 --role principal`, `--status 403`, `--product "Example Proxy"`, `--resource https://example.test/a`, `--log-type SYNTHETIC_PROXY` or `--source LOGICAL_PATH`. Matching is exact, apart from HTTP method case and IP canonicalization. Without a role the IP filter matches any recorded supported role; no attribution is implied.
+
+The analysis reads a bounded prefix of verified case records (timed rows first, then undated). Counts apply to the scanned rows; `scan_complete` and aggregation overflow counters disclose omissions. Top distributions and evidence examples are bounded. Missing fields are distinct from reported action/status values. Resource strings longer than the bounded projection remain only in the raw evidence. A resource and source-IP/method signature repeated across origins is context for review, not a deduplicated request. HTTP 200 does not establish access to sensitive information; a FAIL or HTTP 500 does not establish blocking. IP roles are not inferred through proxies.
+
+Observed occurrence/source-record UTC bins can be configured at 60, 300, 900 or 3600 seconds. A volume-review candidate compares an interior bucket with six consecutive preceding observed interior buckets using a threshold of max(20, three times their median, median + six times max(MAD, 1)). No gaps are filled with zeros, no candidate is produced for a truncated scan/bucket overflow, and the first/last bucket is not assessed as complete coverage. This is a relative observation-count heuristic, not a detection engine or assumed complete collection.
+
+## 0.9.5 — Universal log ingestion
+
+```bash
+chronoforge inspect-inputs evidence.zip
+chronoforge build evidence.zip --auto-detect --timezone UTC --compact -o case
+```
+
+Replace UTC with the explicitly confirmed export timezone; do not guess. Detection is opt-in and limited to unique known CSV signatures (MDE timeline/AH, flattened UDM, ArcSight CSV) and CEF line prefixes. Ambiguous signatures require reviewed explicit configuration. The inspection command prints header recommendations and generic mapping suggestions, not inferred dates or identities. Explicit per-source configurations override detection.
+
+ZIP and GZIP support bounded textual log ingestion. Logical paths are `input1/evidence.zip!folder/log.csv` or `input1/log.csv.gz!log.csv`. The original compressed SHA-256 and member digest/size are recorded in the source inventory; member bytes are read in temporary private files, never extracted over evidence or user paths. Limits: 1,000 archive members across input archives, 512 MiB per extracted member, 2 GiB cumulative expanded bytes, 250:1 compression ratio, 8 MiB ZIP central-directory size. Split/ZIP64, encrypted, nested or non-regular members, duplicate/unsafe paths and corrupt archives fail closed; unsupported textual formats are skipped visibly. GZIP is treated as one logical decompressed stream. These conservative limits may require splitting very large legitimate exports or supplying original uncompressed files. Original archives must be retained separately.
+
+ArcSight CSV uses explicit header aliases for Device Vendor/Product, Start Time, End Time, Manager/Agent Receipt Time, Source/Destination Address, Device Action, HTTP Method/Status, Request URL, Name, Event ID and selected identity fields. Supports ISO-8601 and 13-digit epoch milliseconds; slash dates require a reviewed `adapter_options.timestamp_format` value of `dmy`, `mdy`, `dmy-ms`, or `mdy-ms`, plus timezone when offset-free. Start is preferred; end time is labeled separately, receipt is collector time. Original CSV cells remain intact. Example:
+
+```json
+{"input1/evidence.zip!folder/log.csv":{"adapter":"arcsight-csv","timezone":"UTC","adapter_options":{"timestamp_format":"dmy"}}}
+```
+
+No real ArcSight customer export was used to verify this new subset; custom fields and alternate date layouts need additional fixtures.
+
+## 0.9.6 — Multi-source candidate review
+
+```bash
+chronoforge build examples/multisource --source-config examples/multisource-sources.json --compact -o multisource-case
+chronoforge multisource multisource-case --window-seconds 30 --limit 30
+```
+
+The join uses timed source-record/occurrence rows only, exact singleton directional recorded endpoint pairs, exact HTTP method/resource and endpoint pairs, and optional explicitly scoped identity/asset/request fields. An exact shared request ID is not a unique request or sufficient proof of traversed layers. The policy must identify the exact original field and common namespace; GCP insertId, vendor event IDs, sessions, and alert IDs are not automatically promoted to request IDs. The source config `correlation` object accepts `layer`, `request_namespace` + `request_id_field`, `asset_namespace`, and `identity_namespace`. An explicit CLI JSON `--policy` can override the sealed source-config policy for a read-only review. The analyst must confirm namespace semantics, exact field capture and known proxy rewriting; no NAT inference, fuzzy hostname/user identity merging, or automatic layer ordering.
+
+Candidate pairs carry exact CF citations, elapsed time, assessments, differing reported values and explicit-offset indicator. Repeated matches are ambiguous; identical copies are not independent origins. Different product/log-type rows in one input may be separate recorded origins, never independent collection proof. The bounded active join keeps at most 10,000 keys and 24 members per key, excludes missing/collector/end timestamps, and reports evictions rather than falsely claiming exhaustive results. A case containing undated observations may support context review but these rows cannot enter temporal links.
+
+The **Traffic intelligence** and **Cross-source review** workspace views use the token-protected local API and show bounded evidence samples. The offline portable report points to the indexed workspace for these analyses. All outputs are local unless the operator explicitly shares them.

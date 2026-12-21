@@ -27,7 +27,7 @@ def read_json_records(path):
 def records(path, adapter, year=None, options=None):
     if adapter in ENTERPRISE_ADAPTERS:
         from .enterprise import records as enterprise_records
-        yield from enterprise_records(path,adapter);return
+        yield from enterprise_records(path,adapter,options);return
     if adapter in {"mft-native","prefetch-native"}:
         from .native import mft_records,prefetch_records
         if adapter=="mft-native":yield from mft_records(path,**(options or {}))

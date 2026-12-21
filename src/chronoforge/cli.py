@@ -23,6 +23,7 @@ def main(argv=None):
     b.add_argument("--window-seconds", type=int, default=300)
     b.add_argument("--max-records", type=int, default=1000000)
     b.add_argument("--compact",action="store_true",help="omit duplicate full timeline CSV/JSONL; complete raw records remain in SQLite")
+    b.add_argument("--auto-detect",action="store_true",help="opt in to unique enterprise header signatures")
     b.add_argument("--resume",action="store_true",help="resume a matching incomplete work directory")
     v = sub.add_parser("verify", help="verify case output sizes and hashes against manifest")
     v.add_argument("directory")
@@ -32,6 +33,15 @@ def main(argv=None):
     u=sub.add_parser("observations",help="query preserved undated UDM observations outside the timeline")
     u.add_argument("directory");u.add_argument("--limit",type=int,default=100);u.add_argument("--offset",type=int,default=0)
     for key in ("log_type","method","code","action_class","ip","role","uid"):u.add_argument("--"+key.replace("_","-"))
+    ins=sub.add_parser("inspect-inputs",help="inspect source headers and suggest reviewed adapters/mappings")
+    ins.add_argument("inputs",nargs="+")
+    tr=sub.add_parser("traffic",help="aggregate HTTP/WAF observations, including undated evidence")
+    tr.add_argument("directory");tr.add_argument("--max-scan",type=int,default=100000);tr.add_argument("--limit",type=int,default=30)
+    tr.add_argument("--bucket-seconds",type=int,default=60)
+    for k in ("product","log_type","method","status","action","resource","ip","role","source"):tr.add_argument("--"+k.replace("_","-"))
+    ms=sub.add_parser("multisource",help="bounded cross-origin candidate correlation")
+    ms.add_argument("directory");scope(ms);ms.add_argument("--policy",type=Path);ms.add_argument("--max-events",type=int,default=50000)
+    ms.add_argument("--window-seconds",type=int,default=30);ms.add_argument("--limit",type=int,default=100)
     q=sub.add_parser("query",help="query a sealed SQLite case")
     q.add_argument("directory");scope(q);q.add_argument("--limit",type=int,default=100);q.add_argument("--offset",type=int,default=0)
     x=sub.add_parser("export",help="stream selected events as JSONL")
@@ -98,7 +108,7 @@ def main(argv=None):
             summary = build(opts.inputs, opts.output, opts.case_id, opts.timezone, opts.syslog_year,
                             strict_json(opts.mapping.read_text(encoding="utf-8")) if opts.mapping else None,
                             strict_json(opts.clock_corrections.read_text(encoding="utf-8")) if opts.clock_corrections else None,
-                            opts.window_seconds, opts.max_records, strict_json(opts.source_config.read_text(encoding="utf-8")) if opts.source_config else None, opts.resume, compact=opts.compact)
+                            opts.window_seconds, opts.max_records, strict_json(opts.source_config.read_text(encoding="utf-8")) if opts.source_config else None, opts.resume, compact=opts.compact, auto_detect=opts.auto_detect)
             print(json.dumps({k: summary[k] for k in ("case_id", "status", "event_count", "undated_observation_count", "rejection_count",
                                                      "skipped_count", "source_count", "correlation_count")}, indent=2))
             print(f"Case bundle: {opts.output}")
@@ -108,6 +118,19 @@ def main(argv=None):
             summary=import_artifacthog(opts.directory,opts.output,opts.case_id,opts.max_records,opts.resume)
             print(json.dumps({k:summary[k] for k in ("case_id","status","event_count","rejection_count","upstream_derivative")},indent=2))
             return 2 if summary["status"]!="complete" else 0
+        if opts.command=="inspect-inputs":
+            from .pipeline import inspect_inputs
+            print(json.dumps(inspect_inputs(opts.inputs),indent=2));return 0
+        if opts.command=="traffic":
+            from .traffic import analyze
+            filters={k:getattr(opts,k) for k in ("product","log_type","method","status","action","resource","ip","role","source") if getattr(opts,k)}
+            print(json.dumps(analyze(opts.directory,filters,opts.max_scan,opts.limit,opts.bucket_seconds),indent=2));return 0
+        if opts.command=="multisource":
+            from .multisource import correlate
+            fields=("host","kind","user","provider","ip","start","end","q","uid","group","alert_id")
+            scope_values={k:getattr(opts,k) for k in fields if getattr(opts,k)}
+            policy=strict_json(opts.policy.read_text(encoding="utf-8")) if opts.policy else None
+            print(json.dumps(correlate(opts.directory,scope_values,policy,opts.max_events,opts.window_seconds,opts.limit),indent=2));return 0
         if opts.command=="observations":
             from .investigation import CaseView
             from .udm_search import query

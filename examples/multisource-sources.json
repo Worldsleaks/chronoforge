@@ -1,0 +1,10 @@
+{
+  "input1/multisource/edge.jsonl": {
+    "adapter": "web-access-json",
+    "correlation": {"layer": "edge", "request_namespace": "fictional-trace", "request_id_field": "request_id"}
+  },
+  "input1/multisource/application.jsonl": {
+    "adapter": "web-access-json",
+    "correlation": {"layer": "application", "request_namespace": "fictional-trace", "request_id_field": "request_id"}
+  }
+}

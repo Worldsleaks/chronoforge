@@ -39,6 +39,17 @@ Optional compact indexed layout, exact alert pivots and explicitly separate temp
 ## 0.9.3 — Chronicle Search Evidence Fidelity · implemented
 Preserve flattened search CSVs including missing timestamps, with separate integrity-sealed observations, exact UDM IP roles and HTTP/action filters, original-row reconciliation and indexed review. Temporal graph, correlation and ATT&CK exclude undated records. Re-export explicit event timestamps to enable chronology.
 
+## 0.9.4 — Enterprise Traffic Intelligence · implemented
+Exact HTTP/WAF observation filters, origin/action/status distribution, observed UTC bucket review candidates and repeated signature context. No automatic request counting or compromise judgment.
+
+## 0.9.5 — Universal Log Ingestion · implemented, bounded scope
+ZIP/GZIP member ingestion with container and member digests, explicit ArcSight CSV subsets, reviewed header recommendations and opt-in signature detection. Custom vendor exports require real sample validation.
+
+## 0.9.6 — Multi-Source Correlation · implemented, candidate scope
+Exact endpoint and HTTP signature associations across recorded origins, opt-in shared request identifiers and namespace-scoped recorded identities/assets, explicit timing/ambiguity/coverage. No assertion of causal attack paths or unique request reconstruction.
+
+Versions 0.9.4–0.9.6 are delivered together in 0.9.6.
+
 ## 0.10.0 — Performance & Validation · planned
 - Reproducible 1, 5 and 10 million-event campaigns with explicit resource policy.
 - Corpus of positive/negative scenarios, rule metrics and external parser comparison.

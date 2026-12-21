@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.6 — Multi-Source Correlation
+- Evidence-linked bounded candidate association of exact singleton directed endpoints and HTTP signatures, plus explicitly configured shared request IDs, asset names and accounts in reviewed namespaces.
+- Exclude undated and non-occurrence/collector timestamps; do not promote vendor ingestion IDs, identical copied exports, IP coincidence or repeated rows to proven chains.
+- Explicit differing recorded fields, prior-match ambiguity, time assumptions and scan/join coverage. Indexed workspace, authenticated loopback API, CLI and fictional positive/negative fixtures.
+
+## 0.9.5 — Universal Log Ingestion
+- ZIP/GZIP ingestion into private bounded staging with original archive and decompressed member SHA-256, logical member paths and read-only input verification. Reject unsafe paths, links, duplicate names, unsupported nested archives and expansion limits.
+- Source inspection and opt-in unique header signature detection; explicit source mapping and timezone policy remain authoritative.
+- Explicit ArcSight Logger/ESM CSV header subset with start/end/receipt-time semantics, named date formats and exact raw-cell preservation. No claim of support for every custom export.
+
+## 0.9.4 — Enterprise Traffic Intelligence
+- Bounded aggregation across timed and undated HTTP/WAF records, distribution and exact filter controls for HTTP status/method/action/product/resource and role-specific IPs.
+- Observed UTC volume buckets and review-only spikes using a six-bucket preceding median/MAD baseline; no fabricated timestamps or zero-filled gaps.
+- Shared repeated signatures across distinct recorded origins, not automatic request deduplication. Evidence samples, coverage counters, CLI, authenticated API and indexed dashboard.
+- 0.9.4–0.9.6 ship together in the 0.9.6 enterprise investigation pack.
+
+
 ## 0.9.3 — Chronicle Search Evidence Fidelity
 - Explicit flattened `udm.*` search CSV profile within the Chronicle UDM adapter.
 - Preserve missing-time rows in a separate integrity-sealed observation index; never infer event time from export range or row order.

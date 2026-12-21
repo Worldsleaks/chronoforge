@@ -21,7 +21,7 @@ def bounded(rows,limit=1500,byte_limit=12*1024*1024):
         result.append(row)
     return result
 
-def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,corrections,window,max_records,source_config,resume,upstream_metadata=None,compact=False):
+def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,corrections,window,max_records,source_config,resume,upstream_metadata=None,compact=False,archive_sources=None,auto_detect=False):
     output.parent.mkdir(parents=True,exist_ok=True)
     stage=output.parent/("."+output.name+".chronoforge-work")
     if stage.is_symlink():raise ValueError("work directory is a symlink")
@@ -30,9 +30,10 @@ def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,correctio
     if fresh:stage.mkdir(mode=0o700)
     dbpath=stage/"case.sqlite3"
     if dbpath.is_symlink() or any(p.is_symlink() for p in stage.iterdir()):raise ValueError("work directory contains a symlink")
+    archive_sources=archive_sources or {}
     # Include source file digests and settings in the resume contract.
-    inventory=[{"path":label,"sha256":sha256(p),"size_bytes":p.stat().st_size,"adapter":adapter} for p,label,adapter in selected]
-    contract={"version":__version__,"case_id":case_id,"inventory":inventory,"timezone":tz_name,"year":year,"mapping":mapping,"corrections":corrections,"window":window,"max_records":max_records,"source_config":source_config,"skipped":skipped,"upstream_metadata":upstream_metadata,"compact":bool(compact)}
+    inventory=[{"path":label,"sha256":sha256(p),"size_bytes":p.stat().st_size,"adapter":adapter,**({"archive":archive_sources[label][1]} if label in archive_sources else {})} for p,label,adapter in selected]
+    contract={"version":__version__,"case_id":case_id,"inventory":inventory,"timezone":tz_name,"year":year,"mapping":mapping,"corrections":corrections,"window":window,"max_records":max_records,"source_config":source_config,"skipped":skipped,"upstream_metadata":upstream_metadata,"compact":bool(compact),"auto_detect":auto_detect}
     db=connect(dbpath)
     published=False
     try:
@@ -73,6 +74,12 @@ def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,correctio
         # Verify even sources skipped through a resume before finalizing.
         for (path,label,_),info in zip(selected,inventory):
             if sha256(path)!=info["sha256"]:raise RuntimeError("input changed: "+label)
+        checked=set()
+        for archive,info in archive_sources.values():
+            if archive in checked:continue
+            checked.add(archive)
+            if archive.is_symlink() or archive.stat().st_size!=info["size_bytes"] or sha256(archive)!=info["sha256"]:
+                raise RuntimeError("archive changed during acquisition")
         derivation=derive(db,window)
         sources=list(payloads(db.execute("SELECT payload FROM sources ORDER BY path")))
         def n(table):return db.execute("SELECT count(*) FROM "+table).fetchone()[0]
@@ -89,7 +96,7 @@ def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,correctio
                  "event_count":count_events,"undated_observation_count":undated_stats["count"],"accepted_record_count":count_events+undated_stats["count"],"undated_summary":undated_stats,"rejection_count":n("rejects"),"skipped_count":len(skipped),"source_count":len(sources),
                  "correlation_count":n("groups"),"process_link_count":n("links"),"derivation":derivation,"layout":"compact-indexed" if compact else "full","first_utc":first,"last_utc":last,
                  "activity_bins":bins,"hosts":distribution("host"),"event_types":distribution("kind"),"distribution_limit":100,"time_basis":dict(basis),"time_semantics":dict(semantics),
-                 "sources":sources,"skipped":skipped,"settings":{"timezone":tz_name,"syslog_year":year,"field_mapping":mapping,"clock_corrections_seconds":corrections,"source_config":source_config,"window_seconds":window},
+                 "sources":sources,"skipped":skipped,"settings":{"timezone":tz_name,"syslog_year":year,"field_mapping":mapping,"clock_corrections_seconds":corrections,"source_config":source_config,"window_seconds":window,"auto_detect":auto_detect},
                  "upstream_derivative":upstream_metadata,"interpretation":"Correlations are investigative leads, not proof of causation or compromise."}
         if not compact:jsonl(stage/"timeline.jsonl",iter_events(db))
         for filename,table,order in [("correlations.jsonl","groups","ts,uid"),("process_links.jsonl","links","uid"),("rejected.jsonl","rejects","id")]:

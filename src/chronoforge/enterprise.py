@@ -9,7 +9,7 @@ from .adapters import records as base_records,strict_json,MAX_LINE
 from .normalize import lookup,scalar,addresses,canonical_json
 
 ADAPTERS={"mde-timeline","mde-process","mde-network","mde-logon","entra-signin","entra-audit","chronicle-udm",
-          "arcsight-cef","splunk-json","elastic-ecs","fortigate","web-access-json","gcp-http",
+          "arcsight-cef","arcsight-csv","splunk-json","elastic-ecs","fortigate","web-access-json","gcp-http",
           "aws-cloudtrail","azure-activity","gcp-audit","linux-auditd","kubernetes-audit"}
 
 def get(row,*keys):return lookup(row,keys)
@@ -112,10 +112,13 @@ def mde_timeline(row):
     # PID alone (even with a reported creation time) is not a vendor unique ID.
     return result(row,"mde-timeline",ts,kind,"Microsoft Defender for Endpoint timeline",meta,**fields)
 
-def transform(adapter,row):
+def transform(adapter,row,options=None):
     if not isinstance(row,dict):raise ValueError("expected an event object")
     raw=row
     if adapter=="mde-timeline":return mde_timeline(row)
+    if adapter=="arcsight-csv":
+        from .arcsight_csv import transform as transform_csv
+        return transform_csv(row,options)
     if adapter.startswith("mde-"):
         ts=require(row,"Timestamp");host=require(row,"DeviceName")
         device=get(row,"DeviceId");action=scalar(require(row,"ActionType"))
@@ -165,12 +168,20 @@ def transform(adapter,row):
         kind={"PROCESS_LAUNCH":"process_start","NETWORK_CONNECTION":"network_connection",
               "NETWORK_DNS":"dns_query","FILE_CREATION":"file_create","FILE_DELETION":"file_delete",
               "USER_LOGIN":"auth_observation","USER_LOGOUT":"logoff"}.get(action,"udm_event")
+        if action=="NETWORK_HTTP":kind="http_request"
         proc="target.process" if action=="PROCESS_LAUNCH" else "principal.process"
         host=principal or (target if action=="PROCESS_LAUNCH" else None)
         def p(*fields):return get(row,*(proc+"."+f for f in fields))
         meta={"action":action,"source_host":principal,"target_host":target,"local_ips":addresses(src) if principal else [],
               "target_ips":addresses(dst) if target else [],"record_id":get(row,"metadata.id"),"vendor":get(row,"metadata.vendor_name","metadata.vendorName"),
-              "product":get(row,"metadata.product_name","metadata.productName")}
+              "product":get(row,"metadata.product_name","metadata.productName"),
+              "log_type":get(row,"metadata.log_type","metadata.logType"),
+              "http_method":get(row,"network.http.method"),"http_response_code":get(row,"network.http.response_code","network.http.responseCode"),
+              "resource":get(row,"target.url")}
+        if action=="NETWORK_HTTP":
+            actions=get(row,"security_result.action","securityResult.action")
+            from .traffic import action_class
+            meta["action_class"]=action_class(actions)
         return result(raw,adapter,ts,kind,"Google SecOps UDM",meta,semantics="occurrence",host=host,user=get(row,"principal.user.userid","principal.user.userId"),
                       source_ip=src,destination_ip=dst,process=p("file.full_path","file.fullPath"),pid=p("pid"),
                       process_guid=process_id("udm",host,p("product_specific_process_id","productSpecificProcessId")) if action!="PROCESS_LAUNCH" or principal==target else None,
@@ -181,7 +192,8 @@ def transform(adapter,row):
         if ts is None:raise ValueError("CEF requires explicit start or rt timestamp")
         if re.fullmatch(r"\d{13}",str(ts)):ts=millis(ts)
         return result(raw,adapter,ts,"cef_event","ArcSight CEF",{"action":get(row,"act"),"outcome":outcome(get(row,"outcome")),
-                "vendor":row.get("_cef_vendor"),"product":row.get("_cef_product"),"severity":row.get("_cef_severity"),"device_external_id":get(row,"deviceExternalId")},
+                "vendor":row.get("_cef_vendor"),"product":row.get("_cef_product"),"severity":row.get("_cef_severity"),"device_external_id":get(row,"deviceExternalId"),
+                "method":get(row,"requestMethod"),"resource":get(row,"request")},
                 semantics=sem,host=get(row,"dvchost"),user=get(row,"suser"),source_ip=get(row,"src"),destination_ip=get(row,"dst"),
                 event_code=row.get("_cef_signature"),message=get(row,"msg"),process=get(row,"sproc"))
     if adapter=="splunk-json":
@@ -330,7 +342,7 @@ def input_rows(path,adapter):
                     yield str(n),parser(line.strip()),None
                 except ValueError as exc:yield str(n),None,str(exc)
         return
-    if adapter=="mde-timeline" and path.suffix.lower()!=".csv":raise ValueError("mde-timeline requires explicit CSV export")
+    if adapter in {"mde-timeline","arcsight-csv"} and path.suffix.lower()!=".csv":raise ValueError("adapter requires explicit CSV export")
     fmt={".json":"json",".jsonl":"jsonl",".ndjson":"jsonl",".csv":"csv"}.get(path.suffix.lower())
     if not fmt:raise ValueError("enterprise adapter expects JSON, JSONL or CSV")
     for loc,row,err in base_records(path,fmt):
@@ -347,8 +359,8 @@ def input_rows(path,adapter):
             for i,item in enumerate(rows,1):yield f"{loc}:{container}:{i}",item,None
         else:yield loc,row,None
 
-def records(path,adapter):
+def records(path,adapter,options=None):
     for loc,row,err in input_rows(path,adapter):
         if err:yield loc,None,err;continue
-        try:yield loc,transform(adapter,row),None
+        try:yield loc,transform(adapter,row,options),None
         except (ValueError,TypeError,OverflowError,KeyError) as exc:yield loc,None,str(exc)

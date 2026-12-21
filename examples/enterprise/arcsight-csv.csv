@@ -1,0 +1,2 @@
+Start Time,Device Vendor,Device Product,Source Address,Destination Address,Device Action,HTTP Method,HTTP Status,Request URL,Name
+2026-01-02T10:00:00Z,Example Vendor,Example WAF,192.0.2.20,192.0.2.30,BLOCK,GET,403,https://example.test/blocked,Synthetic WAF observation

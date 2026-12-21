@@ -60,7 +60,37 @@ async function main(){
       await page.getByRole("button",{name:/^Timeline/}).click();
       await page.locator("tbody tr").first().waitFor();
       check(await page.locator("tbody tr").count()===1,"undated records must not leak into timeline");
+      await page.getByRole("button",{name:"Traffic intelligence",exact:true}).click();
+      await page.getByRole("heading",{name:"Evidence sample"}).waitFor();
+      await page.getByLabel("Action class",{exact:true}).selectOption("block");
+      await page.getByRole("button",{name:"Analyze traffic"}).click();
+      await page.getByRole("heading",{name:"Evidence sample"}).waitFor();
+      check(await page.getByRole("heading",{name:"Evidence sample",exact:true}).locator("xpath=../..").locator("tbody tr").count()===1,"traffic block filter should return one sample");
+      await page.getByRole("button",{name:"Cross-source review",exact:true}).click();
+      await page.getByRole("heading",{name:"Evidence-linked candidates"}).waitFor();
+      await page.screenshot({path:"viewer-multisource.png",fullPage:true});
+
     }finally{udm.kill()}
+  }
+  const multiDir=process.argv[5]&&path.resolve(process.argv[5]);
+  if(multiDir){
+    const multi=spawn("chronoforge",["serve",multiDir],{stdio:["ignore","pipe","pipe"]});
+    try{
+      const url=await new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>reject(Error("Multisource workspace startup timed out")),10000);let buffer="";
+        multi.stdout.on("data",chunk=>{buffer+=chunk;const m=buffer.match(/http:\/\/127\.0\.0\.1:\d+\/#[A-Za-z0-9_-]+/);if(m){clearTimeout(timer);resolve(m[0])}});
+        multi.once("exit",code=>{clearTimeout(timer);reject(Error("Multisource workspace exited "+code))});
+      });
+      await page.goto(url);
+      await page.getByRole("button",{name:"Cross-source review",exact:true}).click();
+      await page.getByText("shared_request_id_and_http_signature",{exact:true}).first().waitFor();
+      await page.getByRole("heading",{name:"Evidence-linked candidates"}).waitFor();
+      check(await page.locator("tbody tr").count()===1,"multisource fixture must return one candidate pair");
+      await page.screenshot({path:"viewer-cross-source.png",fullPage:true});
+      await page.getByRole("button",{name:"Traffic intelligence",exact:true}).click();
+      await page.getByRole("heading",{name:"Evidence sample"}).waitFor();
+      await page.screenshot({path:"viewer-traffic.png",fullPage:true});
+    }finally{multi.kill()}
   }
   await page.goto(pathToFileURL(path.join(caseDir,"report.html")).href);
   await page.getByRole("heading",{name:"Investigation overview"}).waitFor();

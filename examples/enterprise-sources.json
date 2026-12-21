@@ -53,5 +53,8 @@
   "input1/enterprise/mde-timeline.csv": {
     "adapter": "mde-timeline",
     "timezone": "UTC"
+  },
+  "input1/enterprise/arcsight-csv.csv": {
+    "adapter": "arcsight-csv"
   }
 }

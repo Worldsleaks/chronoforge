@@ -36,44 +36,72 @@ def jsonl(path, rows):
         for row in rows:
             f.write(canonical_json(row) + "\n")
 
-def find_inputs(paths, output, source_config=None):
+def find_inputs(paths, output, source_config=None, staging=None, auto_detect=False, inspection=False):
+    from .ingest import ARC_SUFFIXES, expand, candidates, inspect
     source_config = source_config or {}
-    selected, skipped, seen = [], [], set()
-    for i, supplied in enumerate(paths, 1):
-        p = Path(supplied)
+    selected, skipped, seen, archive_sources, inspected = [], [], set(), {}, []
+    logical_labels=set()
+    budget={"bytes":0,"members":0}
+    def add(path,label,archive=None):
+        if label in logical_labels:raise ValueError("duplicate logical input path")
+        logical_labels.add(label)
+        config=source_config.get(label,{})
+        detected=candidates(path) if auto_detect or inspection else []
+        if auto_detect and not config.get("adapter") and len(detected)>1:
+            skipped.append({"path":label,"reason":"ambiguous adapter signature; explicit configuration required"})
+            return
+        adapter=config.get("adapter") or (detected[0] if auto_detect and len(detected)==1 else None) or FORMATS.get(path.suffix.lower()) or ({".evtx":"evtx",".pf":"prefetch-native",".mft":"mft-native"}.get(path.suffix.lower())) or ("mft-native" if path.name=="$MFT" else None)
+        if inspection:
+            inspected.append({"path":label,"selected_adapter":adapter,"size_bytes":path.stat().st_size,
+                              **inspect(path),**({"archive":archive[1]} if archive else {})})
+        if archive and path.suffix.lower() not in {".csv",".json",".jsonl",".ndjson",".log",".txt",".cef",".xml"}:
+            skipped.append({"path":label,"reason":"unsupported archive member format; select original file explicitly"})
+            return
+        if not adapter:
+            skipped.append({"path":label,"reason":"unsupported format"})
+            return
+        selected.append((path.resolve(),label,adapter))
+        if archive:
+            archive_sources[label]=archive
+    for i, supplied in enumerate(paths,1):
+        p=Path(supplied)
         if p.is_symlink() or not p.exists():
             raise ValueError(f"input missing or symlink: {p}")
         if p.is_dir():
             if output.resolve().is_relative_to(p.resolve()):
                 raise ValueError("output must be outside input directories")
-            candidates = sorted(p.rglob("*"), key=lambda x: x.as_posix())
-            labels = ((x, f"input{i}/{p.name}/{x.relative_to(p).as_posix()}") for x in candidates)
+            labels=((x,f"input{i}/{p.name}/{x.relative_to(p).as_posix()}") for x in sorted(p.rglob("*"),key=lambda x:x.as_posix()))
         elif p.is_file():
-            labels = [(p, f"input{i}/{p.name}")]
+            labels=[(p,f"input{i}/{p.name}")]
         else:
             raise ValueError("input must be regular file or directory")
-        for path, label in labels:
+        for path,label in labels:
             if path.is_symlink():
-                skipped.append({"path": label, "reason": "symlink"})
-                continue
-            if path.is_dir():
-                continue
+                skipped.append({"path":label,"reason":"symlink"});continue
+            if path.is_dir():continue
             if not path.is_file():
-                skipped.append({"path": label, "reason": "not regular file"})
-                continue
-            adapter = source_config.get(label, {}).get("adapter") or FORMATS.get(path.suffix.lower()) or ({".evtx":"evtx",".pf":"prefetch-native",".mft":"mft-native"}.get(path.suffix.lower())) or ("mft-native" if path.name=="$MFT" else None)
-            if not adapter:
-                skipped.append({"path": label, "reason": "unsupported format"})
-                continue
-            actual = path.resolve()
+                skipped.append({"path":label,"reason":"not regular file"});continue
+            actual=path.resolve()
             if actual in seen:
-                skipped.append({"path": label, "reason": "same path already supplied"})
-                continue
+                skipped.append({"path":label,"reason":"same path already supplied"});continue
             seen.add(actual)
-            selected.append((actual, label, adapter))
-    if not selected:
+            if path.suffix.lower() in ARC_SUFFIXES:
+                if staging is None:raise ValueError("archive staging is required")
+                if label in source_config:raise ValueError("configure archive members using logical path archive!member")
+                members,container=expand(actual,Path(staging)/str(len(seen)),budget)
+                for member,name in members:
+                    add(member,label+"!"+name,(actual,{"path":label,"member":name,**container}))
+            else:add(actual,label)
+    if not selected and not inspection:
         raise ValueError("no supported input files")
-    return selected, skipped
+    return selected,skipped,archive_sources,inspected
+
+def inspect_inputs(paths):
+    with tempfile.TemporaryDirectory(prefix="chronoforge-inspect-") as tmp:
+        # Inspection has no case output; sentinel is outside source dirs except
+        # when the source is the temporary directory itself (not user input).
+        _,skipped,_,inspected=find_inputs(paths,Path(tmp)/"unused",staging=tmp,inspection=True,auto_detect=False)
+        return {"sources":inspected,"skipped":skipped,"auto_detect_policy":"unique header signature only; review recommendation"}
 
 def spreadsheet_safe(value):
     # Prevent formula execution when a CSV is opened in common spreadsheet applications.
@@ -85,7 +113,7 @@ def spreadsheet_safe(value):
     return s
 
 def build(paths, output, case_id="case", tz_name=None, year=None, mapping=None,
-          clock_corrections=None, window=300, max_records=1000000, source_config=None, resume=False, upstream_metadata=None, compact=False):
+          clock_corrections=None, window=300, max_records=1000000, source_config=None, resume=False, upstream_metadata=None, compact=False, auto_detect=False):
     output = Path(output).absolute()
     if output.exists() or output.is_symlink():
         raise ValueError("output directory already exists; choose a fresh path")
@@ -103,26 +131,39 @@ def build(paths, output, case_id="case", tz_name=None, year=None, mapping=None,
     if not isinstance(source_config,dict):
         raise ValueError("source configuration must be an object")
     for label, config in source_config.items():
-        if not isinstance(config,dict) or set(config)-{"adapter","timezone","mapping","syslog_year","clock_offset","adapter_options"}:
+        if not isinstance(config,dict) or set(config)-{"adapter","timezone","mapping","syslog_year","clock_offset","adapter_options","correlation"}:
             raise ValueError("invalid source config: "+label)
         if config.get("adapter") and config["adapter"] not in ADAPTERS | set(FORMATS.values()):
             raise ValueError("unknown source adapter: "+str(config["adapter"]))
         if config.get("timezone"): ZoneInfo(config["timezone"])
+        if "correlation" in config:
+            from .multisource import validate_policy
+            validate_policy({label:config["correlation"]},[label])
         if "adapter_options" in config:
-            if config.get("adapter")!="mft-native" or not isinstance(config["adapter_options"],dict) or set(config["adapter_options"])-{"record_size","sector_size"} or any(type(v) is not int for v in config["adapter_options"].values()):
-                raise ValueError("invalid native adapter options")
+            options=config["adapter_options"]
+            if not isinstance(options,dict):raise ValueError("invalid adapter options")
+            if config.get("adapter")=="mft-native":
+                if set(options)-{"record_size","sector_size"} or any(type(v) is not int for v in options.values()):
+                    raise ValueError("invalid native adapter options")
+            elif config.get("adapter")=="arcsight-csv":
+                from .arcsight_csv import DATE_FORMATS
+                if set(options)-{"timestamp_format"} or ("timestamp_format" in options and options["timestamp_format"] not in DATE_FORMATS):
+                    raise ValueError("invalid ArcSight timestamp format")
+            else:raise ValueError("adapter options require an explicit supported adapter")
         if "clock_offset" in config and (type(config["clock_offset"]) is not int or abs(config["clock_offset"])>86400):
             raise ValueError("invalid per-source clock offset")
         if "mapping" in config and (not isinstance(config["mapping"],dict) or any(k not in ALIASES or not isinstance(v,str) or not v for k,v in config["mapping"].items())):
             raise ValueError("invalid per-source mapping")
-    selected, skipped = find_inputs(paths, output, source_config)
-    if set(source_config)-{label for _,label,_ in selected}:
-        raise ValueError("source config contains unknown logical paths")
-    unknown = set(corrections) - {label for _, label, _ in selected}
-    if unknown:
-        raise ValueError("unknown clock correction paths: " + ", ".join(sorted(unknown)))
-    from .indexed_build import build_indexed
-    return build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,corrections,window,max_records,source_config,resume,upstream_metadata,compact)
+    if type(auto_detect) is not bool:raise ValueError("invalid auto-detect policy")
+    with tempfile.TemporaryDirectory(prefix="chronoforge-ingest-") as staging:
+        selected, skipped, archive_sources, _ = find_inputs(paths, output, source_config, staging, auto_detect)
+        if set(source_config)-{label for _,label,_ in selected}:
+            raise ValueError("source config contains unknown logical paths")
+        unknown = set(corrections) - {label for _, label, _ in selected}
+        if unknown:
+            raise ValueError("unknown clock correction paths: " + ", ".join(sorted(unknown)))
+        from .indexed_build import build_indexed
+        return build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,corrections,window,max_records,source_config,resume,upstream_metadata,compact,archive_sources=archive_sources,auto_detect=auto_detect)
 
 def verify(directory):
     directory = Path(directory)

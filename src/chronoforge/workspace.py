@@ -94,6 +94,16 @@ def make_server(case,port=0,token=None,compare_case=None,custody_ledger=None,tru
                 limit=int(params.pop("limit","100"));offset=int(params.pop("offset","0"))
                 if not 1<=limit<=1000 or offset<0:raise ValueError("invalid pagination")
                 primary.assert_current()
+                if parts.path=="/api/traffic":
+                    from .traffic import analyze
+                    cap=int(params.pop("max_scan","50000"));bucket=int(params.pop("bucket_seconds","60"))
+                    if cap>100000:raise ValueError("workspace traffic cap: 100000 records")
+                    return self.respond(200,analyze(primary,params,cap,min(limit,100),bucket))
+                if parts.path=="/api/multisource":
+                    from .multisource import correlate
+                    cap=int(params.pop("max_events","20000"));win=int(params.pop("window_seconds","30"))
+                    if cap>50000:raise ValueError("workspace correlation cap: 50000 events")
+                    return self.respond(200,correlate(primary,params,None,cap,win,min(limit,100)))
                 if parts.path=="/api/proposals":return self.respond(200,advanced("proposals",params,limit))
                 if parts.path=="/api/related-evidence":return self.respond(200,related_evidence(primary,params["citation"],int(params.get("before_seconds","300")),int(params.get("after_seconds","300")),min(limit,50)))
                 if parts.path=="/api/case-catalog":
