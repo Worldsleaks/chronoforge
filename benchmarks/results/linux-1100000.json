@@ -1,0 +1,9 @@
+{
+  "records": 1100000,
+  "elapsed_seconds": 411.77,
+  "records_per_second": 2671,
+  "peak_rss_platform_units": 44588,
+  "case_bytes": 6464104392,
+  "correlations": 825000,
+  "verified": true
+}

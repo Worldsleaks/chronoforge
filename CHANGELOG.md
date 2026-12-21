@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1 — native artifact validation
+- Original bounded standard MAM (XPRESS Huffman) Prefetch reader in an isolated worker, tested against independent decompression and public fixtures.
+- Sequence-aware NTFS volume-relative paths via a temporary SQLite index, explicit ambiguity, deletion, missing ancestry, cycles and extension-record limitations.
+- Backward-compatible EVTX adapter now preserves exact binary record header time; explicit Rust-backed adapter preserves SystemTime precision.
+- Public sample replay with pinned source commits and SHA-256, independent reference comparisons, and separate opt-in million-event benchmark.
+- New branding, artifact detail fields and privacy-minimized artifact context in AI packages.
+
 ## 0.4.0
 - Redesigned portable and indexed investigation workspace: overview, activity, distribution, filters, timeline, detail tabs, correlations, lineage, sources, import review and sidecar notes.
 - Privacy-minimized, bounded AI chunks with local citation IDs, coverage and SHA-256 inventory.

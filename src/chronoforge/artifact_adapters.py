@@ -11,7 +11,7 @@ import re
 from .adapters import strict_json, records as base_records
 
 UTC = timezone.utc
-ADAPTERS = {"artifacthog", "plaso", "journal", "mft-csv", "prefetch-csv", "chrome-history", "firefox-history", "evtx", "mft-native", "prefetch-native"}
+ADAPTERS = {"artifacthog", "plaso", "journal", "mft-csv", "prefetch-csv", "chrome-history", "firefox-history", "evtx", "evtx-precise", "mft-native", "prefetch-native"}
 def epoch_micro(value, origin=1970):
     if isinstance(value, bool) or not re.fullmatch(r"-?\d{1,20}", str(value)):
         raise ValueError("adapter requires integer microseconds")
@@ -106,12 +106,12 @@ def records(path, adapter, year=None, options=None):
         except sqlite3.DatabaseError as e: raise ValueError("browser database: "+str(e)) from e
         finally: db.close()
         return
-    if adapter=="evtx":
+    if adapter in {"evtx","evtx-precise"}:
         # Separate process, explicit time/output bounds, no shell execution.
         with tempfile.TemporaryDirectory() as tmp:
             out=Path(tmp)/"events.jsonl"
             try:
-                proc=subprocess.run([sys.executable,"-m","chronoforge.evtx_worker",str(path),str(out)],capture_output=True,timeout=120)
+                proc=subprocess.run([sys.executable,"-m","chronoforge.evtx_worker",str(path),str(out),adapter],capture_output=True,timeout=120)
             except subprocess.TimeoutExpired as e: raise ValueError("EVTX worker timed out") from e
             if proc.returncode:
                 raise ValueError("EVTX worker failed: "+proc.stderr.decode("utf-8","replace")[-350:])

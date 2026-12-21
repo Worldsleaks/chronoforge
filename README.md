@@ -1,10 +1,14 @@
 # ChronoForge
 
+![ChronoForge — forensic timeline engineering](assets/chronoforge-banner.jpg)
+
+[![CI](https://github.com/Worldsleaks/chronoforge/actions/workflows/ci.yml/badge.svg)](https://github.com/Worldsleaks/chronoforge/actions/workflows/ci.yml) [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/) [![License](https://img.shields.io/badge/License-MIT-2ea44f)](LICENSE)
+
 **Evidence-first digital forensics & incident response timeline engineering.**
 
 ChronoForge brings heterogeneous forensic evidence into a single, indexed UTC timeline. Use it entirely from the command line, open a portable HTML preview, or launch a local interactive investigation workspace. No cloud API, telemetry, account or external upload is performed.
 
-**Current version: 0.4.0** · Python 3.10+ · MIT · local/offline
+**Current version: 0.4.1** · Python 3.10+ · MIT · local/offline
 
 > Analyst tooling for authorized investigations, not certified forensic acquisition software. Shared identifiers and artifact timestamps are investigative observations, not proof of compromise, attribution or causation.
 
@@ -24,6 +28,22 @@ chronoforge serve demo-case
 Open the tokenized localhost URL printed by the CLI. This is the **full indexed GUI**. Alternatively, open `demo-case/report.html` directly for a bounded, self-contained preview with no local server. No framework or frontend package installation is needed.
 
 Optional packages: `python -m pip install ".[evtx,sign,validation]"` enables native EVTX, Ed25519 signatures and schema validation test dependencies. On Windows, install `tzdata` for named IANA timezones if necessary.
+
+### Native EVTX precision
+
+The default `evtx` adapter is backward compatible; python-evtx may round XML SystemTime by a microsecond. The raw record-header FILETIME is preserved separately and may differ from the event's SystemTime. For precision-sensitive timelines explicitly install the Rust-backed extra and select it for each EVTX source:
+
+```bash
+python -m pip install ".[evtx-precise]"
+```
+
+For `chronoforge build log.evtx ... --source-config sources.json`:
+
+```json
+{"input1/log.evtx":{"adapter":"evtx-precise"}}
+```
+
+No automatic parser switching: the chosen adapter and parser identity remain auditable. Binary artifact offsets in compressed Prefetch are relative to the decompressed SCCA payload. Reconstructed NTFS paths are candidates relative to the root of the extracted volume, not drive-letter assignments or proof of current existence. Ambiguous, stale, cyclic, missing and deleted paths remain explicit.
 
 ## Investigation workflow
 
@@ -48,9 +68,9 @@ chronoforge ai-export CASE-42 --host lab-ws01 --chunk-records 2000 -o CASE-42-ai
 |---|---|
 | CSV, JSON, JSONL / NDJSON | General alias-based and per-source field mapping; 32 MiB JSON cap |
 | Windows Event XML | System/EventData, original reserialized record |
-| Binary EVTX | Optional python-evtx worker, 120s/250k records/256 MiB worker caps; no native fixture validated locally |
-| Extracted raw NTFS MFT | Conservative FILE record fixups, resident SI/FN timestamps and parent record refs; default 1024-byte records and 512-byte sectors; no disk image, path reconstruction, attribute list resolution or carving |
-| Binary Prefetch | Uncompressed SCCA v17/23/26/30/31 layout readers for execution timestamp metadata; encrypted/compressed MAM not supported; synthetic v26 validated |
+| Binary EVTX | Optional python-evtx worker; explicit Rust-backed `evtx-precise` adapter retains full SystemTime precision. Both tested with public Windows event fixture; record-header time retained separately. 120s/250k records/256 MiB output caps |
+| Extracted raw NTFS MFT | Strict fixups, resident SI/FN timestamps, volume-relative filename candidates with sequence-checked directory ancestry, hardlinks and path-status metadata; default 1024-byte records/512-byte sectors; no disk image, full attribute-list resolution, already-fixed logical records or carving |
+| Binary Prefetch | SCCA v17/23/26/30/31 timestamp layouts; standard MAM\x04 XPRESS Huffman decompression in a bounded worker (64 MiB/60s); versions 17/23/26/30 validated on public samples, CRC-bearing/unknown MAM variants rejected; v31 layout not independently validated |
 | MFT/PF CSV | Explicit ME(C)MD-style timestamp column adapters; check exporter date format and field mappings |
 | Plaso | JSON/JSONL derivative with explicit microsecond epoch or ISO timestamp |
 | Journal | JSON/JSONL export with __REALTIME_TIMESTAMP (journal reception, not necessarily event occurrence) |
@@ -125,16 +145,24 @@ Detached signatures protect a verified manifest relative to an independently tru
 
 ## Validation and development
 
+**Public corpus:** five Prefetch files (two compressed MAM), three MFT samples (including strict rejection cases), and one EVTX fixture. The seven-source positive replay produced 951 verified events. A separate synthetic 1.1 million-event build completed in 411.77 s (~2,671 events/s), with ~43.5 MiB peak process RSS and ~6.46 GB case output. See [validation details](docs/VALIDATION.md) for precise scope and limitations.
+
 ```bash
 python -m pip install -e ".[sign,validation]"
 python -m unittest discover -s tests -v
 python benchmarks/run.py --records 100000
+# Explicit opt-in corpus downloads and cross-parser replay:
+python -m pip install ".[evtx,evtx-precise]" dissect.util==3.24 dissect.ntfs==3.16
+python validation/replay_public.py --download
+# Large synthetic build: allow several GB of temporary storage
+python benchmarks/run.py --records 1100000 --work-dir benchmark-work
 ```
 
-See [validation](docs/VALIDATION.md), [schema](docs/SCHEMA.md), [changelog](CHANGELOG.md), [roadmap](docs/ROADMAP.md) and [security](SECURITY.md). CI is configured for Windows, Linux and macOS; claims of local validation are limited to the recorded environment. All bundled evidence is fictional with documentation IP ranges. There are no corporate data, credentials, or acquisition dumps in this repository.
+See [validation](docs/VALIDATION.md), [schema](docs/SCHEMA.md), [changelog](CHANGELOG.md), [roadmap](docs/ROADMAP.md) and [security](SECURITY.md). CI covers Windows, Linux and macOS. Public-fixture replay is a separate explicit validation task; fixture bytes are never bundled or uploaded. All bundled evidence is fictional with documentation IP ranges. There are no corporate data, credentials, or acquisition dumps in this repository.
 
 ## Binary format references
 
+- [Microsoft MS-XCA XPRESS compression specification](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-xca/26db8e62-bbd8-472c-a09e-623f6de10f0b)
 - [libyal NTFS format documentation](https://github.com/libyal/libfsntfs/blob/main/documentation/New%20Technologies%20File%20System%20%28NTFS%29.asciidoc)
 - [libyal Prefetch format documentation](https://github.com/libyal/libscca/blob/main/documentation/Windows%20Prefetch%20File%20%28PF%29%20format.asciidoc)
 - [ArtifactHog AI-ready guide](https://github.com/Worldsleaks/ArtifactHog/blob/main/analyst/AI_READY_GUIDE.md)

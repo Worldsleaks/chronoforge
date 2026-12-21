@@ -6,7 +6,7 @@ from .pipeline import verify,sha256,dump
 from .storage import connect,iter_events,filters
 
 SAFE_TYPES={"process_start","process_create","process_creation","network_connection","ssh_auth_success","ssh_auth_failure","syslog","browser_visit","journal_entry","file_write","proxy_request","mft_si_created","mft_si_modified","mft_si_record_changed","mft_si_accessed","mft_fn_created","mft_fn_modified","mft_fn_record_changed","mft_fn_accessed","prefetch_last_run"}
-SAFE_ADAPTERS={"jsonl","json","csv","ssh","windows-xml","evtx","artifacthog","plaso","journal","mft-csv","prefetch-csv","chrome-history","firefox-history","mft-native","prefetch-native"}
+SAFE_ADAPTERS={"jsonl","json","csv","ssh","windows-xml","evtx","evtx-precise","artifacthog","plaso","journal","mft-csv","prefetch-csv","chrome-history","firefox-history","mft-native","prefetch-native"}
 def token(key,category,value):
     if value is None or value=="":return None
     return category+"_"+hmac.new(key,(category+"\0"+str(value)).encode("utf-8","surrogatepass"),hashlib.sha256).hexdigest()[:24]
@@ -18,7 +18,7 @@ def ai_export(case,output,params=None,max_records=100000,chunk_records=2000,chun
     if not 1<=chunk_records<=10000 or not 65536<=chunk_bytes<=5*1024*1024 or max_records<1:raise ValueError("invalid chunk/record policy")
     problems=verify(case)
     if problems:raise ValueError("case verification failed: "+"; ".join(problems))
-    summary=json.loads((case/"summary.json").read_text())
+    summary=json.loads((case/"summary.json").read_text(encoding="utf-8"))
     key=secrets.token_bytes(32)
     output.parent.mkdir(parents=True,exist_ok=True)
     stage=Path(tempfile.mkdtemp(prefix=".chronoforge-ai-",dir=output.parent));index=[];sources={}
@@ -59,6 +59,17 @@ def ai_export(case,output,params=None,max_records=100000,chunk_records=2000,chun
                  "process":alias("process",e.get("process")),"file_path":alias("path",e.get("file_path")),"provider":alias("provider",e.get("provider")),
                  "process_guid":token(key,"guid",e.get("process_guid")),"parent_process_guid":token(key,"guid",e.get("parent_process_guid")),
                  "file_hash_ref":token(key,"hash",e.get("sha256")),"upstream_network_tokens":[token(key,"upstream_ip",(e.get("upstream_export_id") or "")+"|"+v) for v in e.get("upstream_network_tokens",[])]}
+            raw=e.get("raw") or {}
+            adapter=prov["adapter"]
+            if adapter=="mft-native" and raw.get("path_resolution") in {"resolved","unresolved","partial","ambiguous","deleted_candidate"}:
+                row["artifact_context"]={"path_resolution":raw["path_resolution"],
+                    "record_in_use":raw.get("in_use") is True,
+                    "path_is_volume_relative":raw.get("path_is_volume_relative") is True}
+            elif adapter=="prefetch-native" and raw.get("prefetch_compression") in {"none","xpress-huffman"}:
+                row["artifact_context"]={"compression":raw["prefetch_compression"]}
+            elif adapter in {"evtx","evtx-precise"}:
+                row["artifact_context"]={"parser":"evtx-rust" if adapter=="evtx-precise" else "python-evtx",
+                    "legacy_systemtime_may_round":adapter=="evtx"}
             line=(canonical_json(row)+"\n").encode()
             initial=(canonical_json(header)+"\n").encode()
             if len(line)+len(initial)>chunk_bytes:omitted+=1;continue

@@ -6,8 +6,10 @@ from pathlib import Path
 from datetime import datetime,timedelta,timezone
 from chronoforge.pipeline import build,verify
 def main():
- p=argparse.ArgumentParser();p.add_argument("--records",type=int,default=100000);a=p.parse_args()
- with tempfile.TemporaryDirectory() as t:
+ p=argparse.ArgumentParser();p.add_argument("--records",type=int,default=100000);p.add_argument("--work-dir",type=Path,help="temporary case parent on a disk with ample free space");a=p.parse_args()
+ if a.records<1:p.error("--records must be positive")
+ if a.work_dir:a.work_dir.mkdir(parents=True,exist_ok=True)
+ with tempfile.TemporaryDirectory(dir=a.work_dir) as t:
     root=Path(t);source=root/"events.jsonl";start=datetime(2026,1,1,tzinfo=timezone.utc)
     with source.open("w") as f:
         for i in range(a.records):
