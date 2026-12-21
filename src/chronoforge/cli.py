@@ -2,6 +2,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
+import sqlite3
 from . import __version__
 from .pipeline import build, verify
 from .adapters import strict_json
@@ -20,26 +21,57 @@ def main(argv=None):
     b.add_argument("--mapping", type=Path, help="JSON normalized-field to source-field mapping")
     b.add_argument("--clock-corrections", type=Path, help="JSON logical-source-path to signed seconds mapping")
     b.add_argument("--window-seconds", type=int, default=300)
-    b.add_argument("--max-records", type=int, default=50000)
+    b.add_argument("--max-records", type=int, default=1000000)
+    b.add_argument("--resume",action="store_true",help="resume a matching incomplete work directory")
     v = sub.add_parser("verify", help="verify case output sizes and hashes against manifest")
     v.add_argument("directory")
+    def scope(p):
+        for name in ("host","kind","user","provider","ip","start","end","q","uid","group"):
+            p.add_argument("--"+name)
+    q=sub.add_parser("query",help="query a sealed SQLite case")
+    q.add_argument("directory");scope(q);q.add_argument("--limit",type=int,default=100);q.add_argument("--offset",type=int,default=0)
+    x=sub.add_parser("export",help="stream selected events as JSONL")
+    x.add_argument("directory");x.add_argument("-o","--output",type=Path,required=True);scope(x)
+    w=sub.add_parser("serve",help="open loopback indexed investigation workspace")
+    w.add_argument("directory");w.add_argument("--port",type=int,default=0)
+    a=sub.add_parser("annotate",help="save a sidecar note/bookmark without modifying evidence")
+    a.add_argument("directory");a.add_argument("uid");a.add_argument("--note",default="");a.add_argument("--bookmark",action="store_true")
     opts = parser.parse_args(argv)
     try:
         if opts.command == "build":
             summary = build(opts.inputs, opts.output, opts.case_id, opts.timezone, opts.syslog_year,
                             strict_json(opts.mapping.read_text(encoding="utf-8")) if opts.mapping else None,
                             strict_json(opts.clock_corrections.read_text(encoding="utf-8")) if opts.clock_corrections else None,
-                            opts.window_seconds, opts.max_records, strict_json(opts.source_config.read_text(encoding="utf-8")) if opts.source_config else None)
+                            opts.window_seconds, opts.max_records, strict_json(opts.source_config.read_text(encoding="utf-8")) if opts.source_config else None, opts.resume)
             print(json.dumps({k: summary[k] for k in ("case_id", "status", "event_count", "rejection_count",
                                                      "skipped_count", "source_count", "correlation_count")}, indent=2))
             print(f"Case bundle: {opts.output}")
             return 2 if summary["status"] != "complete" else 0
+        if opts.command in {"query","export"}:
+            from .storage import connect,query_events,iter_events
+            from .normalize import canonical_json
+            params={k:getattr(opts,k) for k in ("host","kind","user","provider","ip","start","end","q","uid","group")}
+            db=connect(Path(opts.directory)/"case.sqlite3",True)
+            try:
+                if opts.command=="query":
+                    print(json.dumps(query_events(db,params,opts.limit,opts.offset),indent=2));return 0
+                if opts.output.resolve().is_relative_to(Path(opts.directory).resolve()):raise ValueError("export outside the sealed case")
+                with opts.output.open("x",encoding="utf-8") as f:
+                    for e in iter_events(db,params):f.write(canonical_json(e)+"\n")
+                return 0
+            finally:db.close()
+        if opts.command=="serve":
+            from .workspace import serve
+            serve(opts.directory,opts.port);return 0
+        if opts.command=="annotate":
+            from .workspace import annotate
+            annotate(opts.directory,opts.uid,opts.note,opts.bookmark);return 0
         problems = verify(opts.directory)
         if problems:
             print("\n".join(problems), file=sys.stderr)
             return 1
         print("All expected case output sizes and SHA-256 hashes match the manifest.")
         return 0
-    except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, sqlite3.Error) as exc:
         print(f"ChronoForge: {exc}", file=sys.stderr)
         return 1
