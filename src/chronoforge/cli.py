@@ -82,18 +82,26 @@ def main(argv=None):
             print(json.dumps({k:summary[k] for k in ("case_id","status","event_count","rejection_count","upstream_derivative")},indent=2))
             return 2 if summary["status"]!="complete" else 0
         if opts.command in {"query","export"}:
-            from .storage import connect,query_events,iter_events
+            from .storage import query_events,iter_events
+            from .investigation import CaseView,validate_scope
+            import os,tempfile
             from .normalize import canonical_json
-            params={k:getattr(opts,k) for k in ("host","kind","user","provider","ip","start","end","q","uid","group")}
-            db=connect(Path(opts.directory)/"case.sqlite3",True)
+            params=validate_scope({k:getattr(opts,k) for k in ("host","kind","user","provider","ip","start","end","q","uid","group") if getattr(opts,k)})
+            view=CaseView(opts.directory)
+            if opts.command=="query":
+                with view.open() as db:
+                    result=query_events(db,params,opts.limit,opts.offset)
+                print(json.dumps(result,indent=2));return 0
+            if opts.output.resolve().is_relative_to(view.path):raise ValueError("export outside the sealed case")
+            if opts.output.exists() or opts.output.is_symlink():raise ValueError("export output exists")
+            fd,temp=tempfile.mkstemp(prefix=".chronoforge-export-",dir=opts.output.absolute().parent)
             try:
-                if opts.command=="query":
-                    print(json.dumps(query_events(db,params,opts.limit,opts.offset),indent=2));return 0
-                if opts.output.resolve().is_relative_to(Path(opts.directory).resolve()):raise ValueError("export outside the sealed case")
-                with opts.output.open("x",encoding="utf-8") as f:
+                with os.fdopen(fd,"w",encoding="utf-8",newline="\n") as f,view.open() as db:
                     for e in iter_events(db,params):f.write(canonical_json(e)+"\n")
-                return 0
-            finally:db.close()
+                # Publish without overwriting existing output, including races.
+                os.link(temp,opts.output)
+            finally:Path(temp).unlink(missing_ok=True)
+            return 0
         if opts.command=="serve":
             from .workspace import serve
             serve(opts.directory,opts.port,opts.compare_case);return 0

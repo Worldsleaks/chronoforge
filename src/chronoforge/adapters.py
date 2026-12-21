@@ -20,7 +20,19 @@ def strict_json(value):
         return result
     def constant(_):
         raise ValueError("non-finite JSON number")
-    return json.loads(value, object_pairs_hook=pairs, parse_constant=constant)
+    try:
+        obj=json.loads(value, object_pairs_hook=pairs, parse_constant=constant)
+        stack=[iter((obj,))]
+        while stack:
+            try:item=next(stack[-1])
+            except StopIteration:
+                stack.pop();continue
+            if isinstance(item,(dict,list)):
+                if len(stack)>128:raise ValueError("JSON nesting exceeds 128 containers")
+                stack.append(iter(item.values() if isinstance(item,dict) else item))
+        return obj
+    except RecursionError as exc:
+        raise ValueError("JSON nesting exceeds parser limit") from exc
 
 def records(path, adapter, year=None):
     if adapter == "jsonl":

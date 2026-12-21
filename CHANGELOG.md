@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1 — Investigation Hardening
+- Verify case bundles before CLI query/export/annotation; atomically publish scoped exports without overwriting existing files.
+- Reject malformed manifests, deeply nested JSON and contradictory case-insensitive field aliases.
+- Do not count duplicate same-time authentication records as multiple distinct attempts; report suppressed observations.
+- Check case file metadata after read operations, including exceptions; validate UI query scopes.
+- Add integrity and ambiguity regression tests.
+
 ## 0.5.0 — Advanced Forensic Investigation
 - Bounded cross-host IP/hash/export-scoped leads and strict candidate remote-access/process-network sequences with exact citations and explicit ambiguity/coverage.
 - Ten evidence-gated ATT&CK mappings; no automated compromise verdicts.

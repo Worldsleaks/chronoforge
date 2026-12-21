@@ -71,17 +71,22 @@ def parse_timestamp(value, tz_name=None):
     return dt.astimezone(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z"), basis
 
 def lookup(record, names):
-    lower = {str(k).casefold(): v for k, v in record.items()}
+    def matching(obj,key):
+        matches=[v for k,v in obj.items() if str(k).casefold()==key.casefold()]
+        if len(matches)>1 and any(v!=matches[0] for v in matches[1:]):
+            raise ValueError("ambiguous case-insensitive field: "+key[:100])
+        return matches[0] if matches else None
+    lower = {str(k).casefold() for k in record}
     for key in names:
         if key.casefold() in lower:
-            val = lower[key.casefold()]
+            val = matching(record,key)
         else:
             val = record
             for part in key.split("."):
                 if not isinstance(val, dict):
                     val = None
                     break
-                val = next((v for k, v in val.items() if str(k).casefold() == part.casefold()), None)
+                val = matching(val,part)
         if val is not None and val != "":
             return val
     return None

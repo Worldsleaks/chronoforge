@@ -8,7 +8,7 @@
 
 ChronoForge brings heterogeneous forensic evidence into a single, indexed UTC timeline. Use it entirely from the command line, open a portable HTML preview, or launch a local interactive investigation workspace. ChronoForge itself performs no cloud API calls, telemetry or external uploads; optional MCP model clients may process authorized tool results.
 
-**Current version: 0.5.0 · Advanced Forensic Investigation** · Python 3.10+ · MIT · local/offline
+**Current version: 0.5.1 · Investigation Hardening** · Python 3.10+ · MIT · local/offline
 
 > Analyst tooling for authorized investigations, not certified forensic acquisition software. Shared identifiers and artifact timestamps are investigative observations, not proof of compromise, attribution or causation.
 

@@ -34,7 +34,7 @@ TECHNIQUES={
  "T1547.001":("Registry Run Keys / Startup Folder","Persistence / Privilege Escalation"),
  "T1070.001":("Clear Windows Event Logs","Defense Evasion"),
 }
-RULESET="chronoforge-advanced/1"
+RULESET="chronoforge-advanced/2"
 SCOPES={"host","kind","user","provider","ip","start","end","q","uid","group"}
 PROCESS_KINDS={"process_start","process_create","process_creation"}
 NETWORK_KINDS={"network_connection","network_connect"}
@@ -96,9 +96,11 @@ class CaseView:
     @contextmanager
     def open(self):
         self.assert_current()
-        with closing(connect(self.path/"case.sqlite3",True)) as db:
-            yield db
-        self.assert_current()
+        try:
+            with closing(connect(self.path/"case.sqlite3",True)) as db:
+                yield db
+        finally:
+            self.assert_current()
 
     def info(self):
         return {"case_id":self.summary["case_id"],"manifest_sha256":self.manifest_sha256,
@@ -298,7 +300,7 @@ def sequence_candidates(events,window,chain_window,limit,mapping):
     # Precompute timestamps for bisect; do not repeatedly walk large lists.
     def indexed(groups):return {k:([e.ts for e in v],v) for k,v in groups.items()}
     exec_ix=indexed(execs);net_ix=indexed(network);create_ix=indexed(creations)
-    ambiguous=0;failure_truncations=0
+    ambiguous=0;failure_truncations=0;duplicate_failures=0
     def later(ix,key,e):
         stamps,rows=ix.get(key,([],[]));i=bisect_right(stamps,e.ts)
         if i>=len(rows) or not _inside(e,rows[i],chain_window):return None
@@ -328,11 +330,15 @@ def sequence_candidates(events,window,chain_window,limit,mapping):
             recent=fails[key]
             while recent and ns_interval(recent[0].ts,e.ts)>window*1_000_000_000:recent.popleft()
             if _failure(e):
+                # Multiple exports/records with the same timestamp are
+                # not independently counted as five distinct attempts.
+                if recent and recent[-1].ts==e.ts:
+                    duplicate_failures+=1;continue
                 if len(recent)>=MAX_GROUP:
                     recent.popleft();failure_truncations+=1
                 recent.append(e)
                 if len(recent)==5:
-                    mapping.add(_mapped("T1110","repeated-auth-failures","Five same-host/account/source authentication failures in the configured time window; misconfiguration remains possible.",list(recent)))
+                    mapping.add(_mapped("T1110","repeated-auth-failures","Five distinct observed timestamps for same-host/account/source authentication failures in the configured time window; misconfiguration remains possible.",list(recent)))
                 continue
             failure_list=[f for f in recent if _inside(f,e,window)]
             if len(failure_list)>=5:recent.clear()
@@ -355,7 +361,7 @@ def sequence_candidates(events,window,chain_window,limit,mapping):
             if i!=1 or not _inside(ps[0],n,chain_window):continue
             chains.add(_chain("process-network-sequence",[("Recorded process creation",[ps[0]]),("Network observation with same host and unique process GUID",[n])],
                 "Same recorded host and GUID, strictly ordered observations. PID-only matches are excluded."))
-    return chains,ambiguous,failure_truncations
+    return chains,ambiguous,failure_truncations,duplicate_failures
 
 def investigate(case,scope=None,max_events=50000,limit=200,window_seconds=300,chain_seconds=900):
     bounds(max_events,limit,window_seconds,chain_seconds)
@@ -363,7 +369,7 @@ def investigate(case,scope=None,max_events=50000,limit=200,window_seconds=300,ch
     events,coverage=load_features(view,scope,max_events)
     leads,splits,omitted_memberships=multihost(events,window_seconds,limit)
     mapping=Results(limit)
-    chains,ambiguity,failure_truncations=sequence_candidates(events,window_seconds,chain_seconds,limit,mapping)
+    chains,ambiguity,failure_truncations,duplicate_failures=sequence_candidates(events,window_seconds,chain_seconds,limit,mapping)
     # Cross-host observations are ordered anchors, not a lateral-movement
     # finding. Do not assert order when first timestamps are identical.
     for lead in leads.rows:
@@ -378,7 +384,7 @@ def investigate(case,scope=None,max_events=50000,limit=200,window_seconds=300,ch
             "lead_id":lead["lead_id"],"steps":[{"label":"Observation on recorded host","evidence":[ref]} for ref in anchors]})
     coverage.update({"multihost":leads.coverage(),"chains":chains.coverage(),"attack":mapping.coverage(),
         "split_identifier_buckets":splits,"omitted_identifier_memberships":omitted_memberships,"ambiguous_process_guid_observations":ambiguity,
-        "authentication_history_truncations":failure_truncations,"events_without_host":sum(not e.host for e in events),
+        "authentication_history_truncations":failure_truncations,"same_time_failure_observations_not_counted":duplicate_failures,"events_without_host":sum(not e.host for e in events),
         "non_occurrence_observations":sum(not e.chronological for e in events)})
     partial=bool(coverage["omitted_events"] or leads.coverage()["omitted"] or chains.coverage()["omitted"] or mapping.coverage()["omitted"] or splits or omitted_memberships or failure_truncations or
         any(coverage.get(k) for k in ("oversized_or_invalid_identifiers","omitted_ip_values","omitted_upstream_values")) or view.summary["status"]!="complete")

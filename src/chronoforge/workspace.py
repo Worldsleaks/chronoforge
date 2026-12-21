@@ -15,7 +15,9 @@ def notes_path(case):
     return case.parent/(case.name+".notes.sqlite3")
 def annotate(case,uid,note,bookmark=False):
     if not isinstance(note,str) or len(note)>4000 or not isinstance(bookmark,bool):raise ValueError("invalid note/bookmark")
-    with closing(connect(Path(case)/"case.sqlite3",True)) as db:
+    from .investigation import case_view
+    view=case_view(case);case=view.path
+    with view.open() as db:
         if not db.execute("SELECT 1 FROM events WHERE uid=?",(uid,)).fetchone():raise ValueError("unknown event UID")
     path=notes_path(case)
     if path.is_symlink():raise ValueError("notes sidecar symlink")
@@ -95,15 +97,15 @@ def make_server(case,port=0,token=None,compare_case=None):
                 if parts.path=="/api/hypotheses":return self.respond(200,{"hypotheses":list_hypotheses(primary)})
                 if parts.path=="/api/notes":return self.respond(200,{"notes":notes(case)})
                 if parts.path=="/api/summary":return self.respond(200,summary)
-                db=connect(case/"case.sqlite3",True)
-                try:
-                    if parts.path=="/api/events":return self.respond(200,query_events(db,params,limit,offset))
+                result=None
+                with primary.open() as db:
+                    if parts.path=="/api/events":result=query_events(db,validate_scope(params),limit,offset)
                     tables={"/api/groups":("groups","ts,uid"),"/api/links":("links","uid"),"/api/rejected":("rejects","id")}
                     if parts.path in tables:
                         table,order=tables[parts.path]
                         rows=list(payloads(db.execute(f"SELECT payload FROM {table} ORDER BY {order} LIMIT ? OFFSET ?",(limit,offset))))
-                        return self.respond(200,{"rows":rows,"total":db.execute("SELECT count(*) FROM "+table).fetchone()[0]})
-                finally:db.close()
+                        result={"rows":rows,"total":db.execute("SELECT count(*) FROM "+table).fetchone()[0]}
+                if result is not None:return self.respond(200,result)
                 return self.respond(404,{"error":"not found"})
             except (ValueError,TypeError,sqlite3.Error,OSError,KeyError) as e:return self.respond(400,{"error":str(e)[:250]})
         def do_POST(self):
@@ -116,9 +118,9 @@ def make_server(case,port=0,token=None,compare_case=None):
                 body=json.loads(self.rfile.read(length));primary.assert_current()
                 if self.path=="/api/profiles":save_profile(primary,body["name"],body["scope"])
                 elif self.path=="/api/hypotheses":add_hypothesis(primary,body["title"],body["analyst"],body["status"],body.get("support",[]),body.get("contradict",[]),body.get("note",""))
-                else:annotate(case,body["uid"],body["note"],body.get("bookmark",False))
+                else:annotate(primary,body["uid"],body["note"],body.get("bookmark",False))
                 return self.respond(200,{"saved":True})
-            except (ValueError,KeyError,TypeError,sqlite3.Error) as e:return self.respond(400,{"error":str(e)[:250]})
+            except (ValueError,KeyError,TypeError,sqlite3.Error,OSError) as e:return self.respond(400,{"error":str(e)[:250]})
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
     return server,token
 

@@ -37,7 +37,7 @@ not a full advanced analysis surface.
 - Cross-host IP, SHA-256 and upstream-export-scoped pseudonym matches use
   exact identifiers and fixed time windows. Roles (source/destination)
   are preserved. No fuzzy username-only match across machines.
-- Remote-access sequence: five same-host/account/source authentication
+- Remote-access sequence: five distinct-timestamp same-host/account/source authentication
   failures within the window, strictly later successful remote logon and/or
   closest subsequent same-host/account execution. Windows RDP requires
   Security event 4624 with LogonType 10; generic provider event IDs are
@@ -52,7 +52,7 @@ not a full advanced analysis surface.
   explain all of these leads. Collector/reception and artifact timestamps
   cannot establish the candidate chronology.
 
-Rule policy `chronoforge-advanced/1` is deterministic. Defaults: 50,000
+Rule policy `chronoforge-advanced/2` is deterministic. Defaults: 50,000
 matched events per case (hard cap 100,000), 200 candidates per category
 (cap 1,000), 300-second correlation window and 900-second per-step
 sequence window. The indexed GUI defaults to 10,000 events and 60 results

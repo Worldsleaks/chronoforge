@@ -4,13 +4,14 @@ import csv
 import hashlib
 from importlib.resources import files
 import json
+import re
 from pathlib import Path
 import tempfile
 import shutil
 import xml.etree.ElementTree as ET
 from zoneinfo import ZoneInfo
 from . import __version__
-from .adapters import FORMATS
+from .adapters import FORMATS, strict_json
 from .artifact_adapters import ADAPTERS, records
 from .normalize import ALIASES, canonical_json, normalize
 from .correlate import correlate, process_links
@@ -124,16 +125,21 @@ def build(paths, output, case_id="case", tz_name=None, year=None, mapping=None,
 def verify(directory):
     directory = Path(directory)
     manifest_path = directory / "manifest.json"
-    if manifest_path.is_symlink():
-        raise ValueError("manifest must not be a symlink")
-    doc = json.loads(manifest_path.read_text(encoding="utf-8"))
-    expected_names=set(doc.get("outputs",{}))
+    if directory.is_symlink() or manifest_path.is_symlink() or not manifest_path.is_file():
+        raise ValueError("case and manifest must not be symlinks; manifest must be a regular file")
+    if manifest_path.stat().st_size>64*1024*1024:raise ValueError("oversized manifest")
+    doc = strict_json(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(doc,dict) or not isinstance(doc.get("outputs"),dict):raise ValueError("invalid or unsupported manifest")
+    expected_names=set(doc["outputs"])
     if doc.get("algorithm") != "SHA-256" or expected_names not in (OUTPUTS, OUTPUTS | {"case.sqlite3"}):
         raise ValueError("invalid or unsupported manifest")
     problems = []
     for name in sorted(expected_names):
         path = directory / name
         expected = doc["outputs"][name]
+        if (not isinstance(expected,dict) or type(expected.get("size_bytes")) is not int or expected["size_bytes"]<0
+            or not isinstance(expected.get("sha256"),str) or not re.fullmatch(r"[a-f0-9]{64}",expected["sha256"])):
+            raise ValueError("invalid manifest output metadata")
         if path.is_symlink() or not path.is_file():
             problems.append(f"{name}: missing or not a regular file")
         elif path.stat().st_size != expected["size_bytes"] or sha256(path) != expected["sha256"]:
