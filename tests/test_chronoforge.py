@@ -105,7 +105,7 @@ class IntegrationTests(unittest.TestCase):
         p.write_text(json.dumps({"timestamp":"2026-12-20T08:00:00Z","message":malicious,"user":"=1+1"})+"\n")
         out = self.root / "out"
         build([p], out)
-        self.assertNotIn(malicious, (out / "report.html").read_text())
+        self.assertNotIn(malicious, (out / "report.html").read_text(encoding="utf-8"))
         self.assertEqual(lines(out / "timeline.jsonl")[0]["message"], malicious)
         with (out / "timeline.csv").open(newline="", encoding="utf-8") as f:
             self.assertEqual(next(csv.DictReader(f))["user"], "'=1+1")
