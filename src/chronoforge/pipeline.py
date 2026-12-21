@@ -19,6 +19,8 @@ from .correlate import correlate, process_links
 OUTPUTS = {"timeline.jsonl", "timeline.csv", "correlations.jsonl", "process_links.jsonl",
            "rejected.jsonl", "summary.json", "report.html"}
 
+COMPACT_OUTPUTS = (OUTPUTS - {"timeline.jsonl", "timeline.csv"}) | {"case.sqlite3"}
+
 def sha256(path):
     digest = hashlib.sha256()
     with path.open("rb") as f:
@@ -83,7 +85,7 @@ def spreadsheet_safe(value):
     return s
 
 def build(paths, output, case_id="case", tz_name=None, year=None, mapping=None,
-          clock_corrections=None, window=300, max_records=1000000, source_config=None, resume=False, upstream_metadata=None):
+          clock_corrections=None, window=300, max_records=1000000, source_config=None, resume=False, upstream_metadata=None, compact=False):
     output = Path(output).absolute()
     if output.exists() or output.is_symlink():
         raise ValueError("output directory already exists; choose a fresh path")
@@ -120,7 +122,7 @@ def build(paths, output, case_id="case", tz_name=None, year=None, mapping=None,
     if unknown:
         raise ValueError("unknown clock correction paths: " + ", ".join(sorted(unknown)))
     from .indexed_build import build_indexed
-    return build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,corrections,window,max_records,source_config,resume,upstream_metadata)
+    return build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,corrections,window,max_records,source_config,resume,upstream_metadata,compact)
 
 def verify(directory):
     directory = Path(directory)
@@ -131,7 +133,9 @@ def verify(directory):
     doc = strict_json(manifest_path.read_text(encoding="utf-8"))
     if not isinstance(doc,dict) or not isinstance(doc.get("outputs"),dict):raise ValueError("invalid or unsupported manifest")
     expected_names=set(doc["outputs"])
-    if doc.get("algorithm") != "SHA-256" or expected_names not in (OUTPUTS, OUTPUTS | {"case.sqlite3"}):
+    layout=doc.get("layout","full")
+    allowed=(COMPACT_OUTPUTS,) if layout=="compact-indexed" else (OUTPUTS, OUTPUTS | {"case.sqlite3"}) if layout=="full" else ()
+    if doc.get("algorithm") != "SHA-256" or expected_names not in allowed:
         raise ValueError("invalid or unsupported manifest")
     problems = []
     for name in sorted(expected_names):

@@ -8,7 +8,8 @@ from . import __version__
 from .normalize import normalize,canonical_json
 from .artifact_adapters import records
 from .storage import connect,SCHEMA,insert_event,derive,iter_events,payloads,ns_interval
-from .pipeline import sha256,dump,jsonl,spreadsheet_safe
+from .mde_context import enrich
+from .pipeline import sha256,dump,jsonl,spreadsheet_safe,COMPACT_OUTPUTS
 
 OUTPUTS={"timeline.jsonl","timeline.csv","correlations.jsonl","process_links.jsonl","rejected.jsonl","summary.json","report.html","case.sqlite3"}
 def bounded(rows,limit=1500,byte_limit=12*1024*1024):
@@ -19,7 +20,7 @@ def bounded(rows,limit=1500,byte_limit=12*1024*1024):
         result.append(row)
     return result
 
-def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,corrections,window,max_records,source_config,resume,upstream_metadata=None):
+def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,corrections,window,max_records,source_config,resume,upstream_metadata=None,compact=False):
     output.parent.mkdir(parents=True,exist_ok=True)
     stage=output.parent/("."+output.name+".chronoforge-work")
     if stage.is_symlink():raise ValueError("work directory is a symlink")
@@ -30,7 +31,7 @@ def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,correctio
     if dbpath.is_symlink() or any(p.is_symlink() for p in stage.iterdir()):raise ValueError("work directory contains a symlink")
     # Include source file digests and settings in the resume contract.
     inventory=[{"path":label,"sha256":sha256(p),"size_bytes":p.stat().st_size,"adapter":adapter} for p,label,adapter in selected]
-    contract={"version":__version__,"case_id":case_id,"inventory":inventory,"timezone":tz_name,"year":year,"mapping":mapping,"corrections":corrections,"window":window,"max_records":max_records,"source_config":source_config,"skipped":skipped,"upstream_metadata":upstream_metadata}
+    contract={"version":__version__,"case_id":case_id,"inventory":inventory,"timezone":tz_name,"year":year,"mapping":mapping,"corrections":corrections,"window":window,"max_records":max_records,"source_config":source_config,"skipped":skipped,"upstream_metadata":upstream_metadata,"compact":bool(compact)}
     db=connect(dbpath)
     published=False
     try:
@@ -58,7 +59,7 @@ def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,correctio
                         try:
                             if error:raise ValueError(error)
                             e=normalize(record,source,locator,config.get("timezone",tz_name),{**mapping,**config.get("mapping",{})},config.get("clock_offset",corrections.get(label,0)))
-                            insert_event(db,e);source["accepted"]+=1
+                            enrich(e,config.get("timezone",tz_name));insert_event(db,e);source["accepted"]+=1
                         except (ValueError,TypeError,OverflowError) as exc:reject(locator,"record",exc)
                 except (ValueError,UnicodeError,OSError,csv.Error,ET.ParseError) as exc:
                     source["status"]="incomplete";reject(None,"file",exc)
@@ -67,7 +68,7 @@ def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,correctio
         # Verify even sources skipped through a resume before finalizing.
         for (path,label,_),info in zip(selected,inventory):
             if sha256(path)!=info["sha256"]:raise RuntimeError("input changed: "+label)
-        derive(db,window)
+        derivation=derive(db,window)
         sources=list(payloads(db.execute("SELECT payload FROM sources ORDER BY path")))
         def n(table):return db.execute("SELECT count(*) FROM "+table).fetchone()[0]
         def distribution(column):
@@ -81,20 +82,21 @@ def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,correctio
             i=min(35,max(0,ns_interval(first,e["timestamp_precise_utc"])*36//span));bins[i]+=1
         summary={"schema_version":"1.1","case_id":case_id,"tool_version":__version__,"status":"review_required" if n("rejects") or skipped else "complete",
                  "event_count":count_events,"rejection_count":n("rejects"),"skipped_count":len(skipped),"source_count":len(sources),
-                 "correlation_count":n("groups"),"process_link_count":n("links"),"first_utc":first,"last_utc":last,
+                 "correlation_count":n("groups"),"process_link_count":n("links"),"derivation":derivation,"layout":"compact-indexed" if compact else "full","first_utc":first,"last_utc":last,
                  "activity_bins":bins,"hosts":distribution("host"),"event_types":distribution("kind"),"distribution_limit":100,"time_basis":dict(basis),"time_semantics":dict(semantics),
                  "sources":sources,"skipped":skipped,"settings":{"timezone":tz_name,"syslog_year":year,"field_mapping":mapping,"clock_corrections_seconds":corrections,"source_config":source_config,"window_seconds":window},
                  "upstream_derivative":upstream_metadata,"interpretation":"Correlations are investigative leads, not proof of causation or compromise."}
-        jsonl(stage/"timeline.jsonl",iter_events(db))
+        if not compact:jsonl(stage/"timeline.jsonl",iter_events(db))
         for filename,table,order in [("correlations.jsonl","groups","ts,uid"),("process_links.jsonl","links","uid"),("rejected.jsonl","rejects","id")]:
             jsonl(stage/filename,payloads(db.execute(f"SELECT payload FROM {table} ORDER BY {order}")))
-        columns=["event_uid","timestamp_utc","timestamp_precise_utc","observed_utc","observed_precise_utc","timestamp_original","time_basis","time_semantics","clock_correction_seconds","host","user","event_type","event_code","provider","source_ip","destination_ip","source_ips","destination_ips","process","pid","parent_pid","process_guid","parent_process_guid","command_line","file_path","sha256","message","source_path","source_sha256","source_locator"]
-        with (stage/"timeline.csv").open("w",encoding="utf-8",newline="") as f:
-            writer=csv.DictWriter(f,fieldnames=columns);writer.writeheader()
-            for e in iter_events(db):
-                flat={key:e.get(key) for key in columns}
-                flat.update(source_path=e["provenance"]["path"],source_sha256=e["provenance"]["sha256"],source_locator=e["provenance"]["locator"])
-                writer.writerow({k:spreadsheet_safe(canonical_json(v) if isinstance(v,list) else v) for k,v in flat.items()})
+        if not compact:
+            columns=["event_uid","timestamp_utc","timestamp_precise_utc","observed_utc","observed_precise_utc","timestamp_original","time_basis","time_semantics","clock_correction_seconds","host","user","event_type","event_code","provider","source_ip","destination_ip","source_ips","destination_ips","process","pid","parent_pid","process_guid","parent_process_guid","command_line","file_path","sha256","message","source_path","source_sha256","source_locator"]
+            with (stage/"timeline.csv").open("w",encoding="utf-8",newline="") as f:
+                writer=csv.DictWriter(f,fieldnames=columns);writer.writeheader()
+                for e in iter_events(db):
+                    flat={key:e.get(key) for key in columns}
+                    flat.update(source_path=e["provenance"]["path"],source_sha256=e["provenance"]["sha256"],source_locator=e["provenance"]["locator"])
+                    writer.writerow({k:spreadsheet_safe(canonical_json(v) if isinstance(v,list) else v) for k,v in flat.items()})
         preview={"summary":summary,"events":bounded(iter_events(db)),"correlations":bounded(payloads(db.execute("SELECT payload FROM groups ORDER BY ts,uid"))),"process_links":bounded(payloads(db.execute("SELECT payload FROM links ORDER BY uid"))),"rejected":bounded(payloads(db.execute("SELECT payload FROM rejects ORDER BY id")))}
         summary["preview"]={k:len(preview[k]) for k in ("events","correlations","process_links","rejected")}
         dump(stage/"summary.json",summary)
@@ -102,8 +104,8 @@ def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,correctio
         template=files("chronoforge").joinpath("viewer.html").read_text(encoding="utf-8")
         (stage/"report.html").write_text(template.replace("/*__CASE_JSON__*/",payload),encoding="utf-8")
         db.close();db=None
-        manifest={"schema_version":"1.1","case_id":case_id,"tool_version":__version__,"algorithm":"SHA-256","inputs":sources,
-                  "outputs":{name:{"sha256":sha256(stage/name),"size_bytes":(stage/name).stat().st_size} for name in sorted(OUTPUTS)}}
+        manifest={"schema_version":"1.1","case_id":case_id,"tool_version":__version__,"algorithm":"SHA-256","inputs":sources,"layout":"compact-indexed" if compact else "full",
+                  "outputs":{name:{"sha256":sha256(stage/name),"size_bytes":(stage/name).stat().st_size} for name in sorted(COMPACT_OUTPUTS if compact else OUTPUTS)}}
         dump(stage/"manifest.json",manifest)
         if output.exists() or output.is_symlink():raise ValueError("output appeared during build")
         stage.rename(output);published=True

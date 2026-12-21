@@ -126,6 +126,7 @@ def migrate_legacy(case,output):
     if output.resolve().is_relative_to(case.resolve()):raise ValueError("write migration outside sealed case")
     if verify(case):raise ValueError("case integrity mismatch")
     from .normalize import precise_timestamp
+    if not (case/"timeline.jsonl").is_file():raise ValueError("compact indexed case already uses schema 1.1; use export instead")
     with (case/"timeline.jsonl").open(encoding="utf-8") as src, output.open("x",encoding="utf-8") as dst:
         for line in src:
             e=json.loads(line)

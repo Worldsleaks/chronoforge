@@ -69,6 +69,12 @@ def add_event(graph,e,m):
     else:u=node("account",e.user,[e.host_key or e.source_path,e.user])
     if e.guid and e.host_key:
         p=node("process",e.process or e.guid,[e.host_key,e.guid_key])
+    elif e.adapter=="mde-timeline":
+        candidate=m.get("process_candidate")
+        # A recorded tuple groups observations, not a verified process instance.
+        if isinstance(candidate,dict) and label(candidate.get("key")):
+            p=node("process_candidate",e.process or "Reported PID "+str(candidate.get("pid")),candidate["key"])
+        else:p=node("process_label",e.process,[e.source_path,e.host_key,e.process])
     else:p=node("process_observation",e.process,e.uid)
     f=node("sha256",e.sha,e.sha)
     graph.add(h,u,"recorded-account-on-host",e)

@@ -12,7 +12,7 @@ CREATE TABLE events(uid TEXT PRIMARY KEY, ts TEXT NOT NULL, host TEXT, user TEXT
 CREATE INDEX events_time ON events(ts,uid);
 CREATE INDEX events_host_time ON events(host,ts,uid);
 CREATE INDEX events_kind_time ON events(kind,ts,uid);
-CREATE TABLE entities(kind TEXT NOT NULL,value TEXT NOT NULL,ts TEXT NOT NULL,uid TEXT NOT NULL,PRIMARY KEY(kind,value,ts,uid)) WITHOUT ROWID;
+CREATE TABLE entities(kind TEXT NOT NULL,value TEXT NOT NULL,ts TEXT NOT NULL,uid TEXT NOT NULL,source_path TEXT NOT NULL,PRIMARY KEY(kind,value,ts,uid)) WITHOUT ROWID;
 CREATE INDEX entity_uid ON entities(uid);
 CREATE TABLE rejects(id INTEGER PRIMARY KEY,payload TEXT NOT NULL);
 CREATE TABLE groups(uid TEXT PRIMARY KEY,ts TEXT NOT NULL,payload TEXT NOT NULL);
@@ -20,6 +20,11 @@ CREATE INDEX groups_time ON groups(ts,uid);
 CREATE TABLE links(uid TEXT PRIMARY KEY,payload TEXT NOT NULL);
 CREATE TABLE process_refs(host TEXT NOT NULL,guid TEXT NOT NULL,ts TEXT NOT NULL,uid TEXT NOT NULL,is_creation INTEGER NOT NULL,PRIMARY KEY(host,guid,ts,uid)) WITHOUT ROWID;
 CREATE TABLE children(uid TEXT PRIMARY KEY,host TEXT NOT NULL,parent_guid TEXT NOT NULL,ts TEXT NOT NULL);
+CREATE TABLE mde_creations(key TEXT NOT NULL,uid TEXT NOT NULL,ts TEXT NOT NULL,PRIMARY KEY(key,uid)) WITHOUT ROWID;
+CREATE TABLE mde_initiators(uid TEXT PRIMARY KEY,key TEXT NOT NULL,ts TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE mde_alert_observations(uid TEXT PRIMARY KEY,scope TEXT NOT NULL,ts TEXT NOT NULL,kind TEXT NOT NULL,alert_id TEXT) WITHOUT ROWID;
+CREATE INDEX mde_alert_time ON mde_alert_observations(scope,ts,uid);
+CREATE INDEX mde_alert_id ON mde_alert_observations(alert_id,scope,ts,uid);
 """
 def connect(path,readonly=False):
     path=Path(path)
@@ -51,7 +56,16 @@ def insert_event(db,e):
     uid=e["event_uid"];ts=e.get("timestamp_precise_utc",e["timestamp_utc"])
     kind=e.get("event_type") or e.get("event_code") or "unclassified"
     db.execute("INSERT INTO events VALUES(?,?,?,?,?,?,?)",(uid,ts,e.get("host"),e.get("user"),kind,e.get("provider"),canonical_json(e)))
-    db.executemany("INSERT INTO entities VALUES(?,?,?,?)",[(k,v,ts,uid) for k,v in event_keys(e)])
+    db.executemany("INSERT INTO entities VALUES(?,?,?,?,?)",[(k,v,ts,uid,e["provenance"]["path"]) for k,v in event_keys(e)])
+    if e["provenance"]["adapter"]=="mde-timeline":
+        m=e["raw"]["_enterprise"];candidate=m.get("process_candidate");actor=m.get("initiator_candidate")
+        if candidate and kind=="process_start":
+            db.execute("INSERT INTO mde_creations VALUES(?,?,?)",(candidate["key"],uid,ts))
+        if actor:
+            db.execute("INSERT INTO mde_initiators VALUES(?,?,?)",(uid,actor["key"],ts))
+        aid=m.get("alert_id_exact")
+        if aid or kind in {"mde_alert","mde_antivirus_detection"}:
+            db.execute("INSERT INTO mde_alert_observations VALUES(?,?,?,?,?)",(uid,m["device_source_scope"],ts,kind,aid))
     if e.get("host") and e.get("process_guid"):
         creation=int(kind in {"process_start","process_create","process_creation"} or (e.get("event_code")=="1" and "sysmon" in (e.get("provider") or "").lower()))
         db.execute("INSERT INTO process_refs VALUES(?,?,?,?,?)",(e["host"].casefold(),e["process_guid"].casefold(),ts,uid,creation))
@@ -66,6 +80,7 @@ def ns_interval(a,b):
     return (d.days*86400+d.seconds)*1_000_000_000+yn-xn
 
 def derive(db,window):
+    stats=Counter()
     with db:
         db.execute("DELETE FROM groups");db.execute("DELETE FROM links")
         # A group is fixed-window and bounded at 2,000 observations. Splits are explicit.
@@ -76,15 +91,17 @@ def derive(db,window):
             ids=[row[1] for row in bucket]
             cid=hashlib.sha256((kind+"\0"+key+"\0"+"\0".join(ids)).encode()).hexdigest()
             source_count=len({row[2] for row in bucket})
-            item={"correlation_uid":cid,"kind":kind,"value":key,"start_utc":bucket[0][0],"end_utc":bucket[-1][0],"event_count":len(ids),"event_uids":ids,"source_count":source_count,"segment":part,"max_segment_records":2000,"assessment":"shared identifier in a fixed time window; investigative lead only; large windows may be split"}
+            quality="single_source_context" if source_count==1 else "cross_source_observation"
+            stats[quality]+=1
+            item={"correlation_uid":cid,"kind":kind,"value":key,"start_utc":bucket[0][0],"end_utc":bucket[-1][0],"event_count":len(ids),"event_uids":ids,"source_count":source_count,"quality":quality,"segment":part,"max_segment_records":2000,"assessment":"shared identifier in a fixed time window; investigative lead only; large windows may be split"}
             db.execute("INSERT INTO groups VALUES(?,?,?)",(cid,bucket[0][0],canonical_json(item)))
-        query="SELECT x.kind,x.value,x.ts,x.uid,e.payload FROM entities x JOIN events e ON e.uid=x.uid ORDER BY x.kind,x.value,x.ts,x.uid"
-        for kind,key,ts,uid,payload in db.execute(query):
+        query="SELECT kind,value,ts,uid,source_path FROM entities ORDER BY kind,value,ts,uid"
+        for kind,key,ts,uid,path in db.execute(query):
             if active!=(kind,key) or (bucket and ns_interval(bucket[0][0],ts)>window*1_000_000_000):
                 flush();active=(kind,key);bucket=[];part=1
             if len(bucket)>=2000:
                 flush();bucket=[];part+=1
-            bucket.append((ts,uid,json.loads(payload)["provenance"]["path"]))
+            bucket.append((ts,uid,path))
         flush()
         for uid,host,guid,ts in db.execute("SELECT uid,host,parent_guid,ts FROM children ORDER BY uid"):
             candidate=db.execute("SELECT uid,is_creation FROM process_refs WHERE host=? AND guid=? AND ts<=? AND uid<>? ORDER BY is_creation DESC,ts,uid LIMIT 3",(host,guid,ts,uid)).fetchall()
@@ -95,6 +112,26 @@ def derive(db,window):
             else:
                 link={"parent_event_uid":None,"child_event_uid":uid,"candidate_event_uids":preferred,"basis":"multiple same-host GUID candidates; not resolved","status":"ambiguous","candidate_list_bounded":True}
             db.execute("INSERT INTO links VALUES(?,?)",(uid,canonical_json(link)))
+        # Every candidate is scoped to the exact source digest + machine, PID
+        # and validated creation timestamp; never synthesized into a GUID.
+        for uid,key,ts in db.execute("SELECT uid,key,ts FROM mde_initiators ORDER BY uid"):
+            stats["mde_initiator_observations"]+=1
+            rows=db.execute("SELECT uid FROM mde_creations WHERE key=? AND ts<=? AND uid<>? ORDER BY uid LIMIT 4",(key,ts,uid)).fetchall()
+            if not rows:
+                stats["mde_initiator_unresolved"]+=1;continue
+            ids=[r[0] for r in rows]
+            # Multiple creation rows, even with identical content, are
+            # ambiguous. Do not select one or claim a verified parent.
+            single=len(ids)==1
+            stats["mde_initiator_candidate" if single else "mde_initiator_ambiguous"]+=1
+            link={"parent_event_uid":ids[0] if single else None,"child_event_uid":uid,
+                  "candidate_event_uids":ids[:3],"candidate_list_bounded":len(ids)>3,
+                  "relationship":"reported_initiating_process_reference","status":"candidate" if single else "ambiguous",
+                  "basis":"Same source/device, exact recorded PID and creation time; initiating-process candidate, not proven parentage, execution or causality"}
+            db.execute("INSERT OR REPLACE INTO links VALUES(?,?)",(uid,canonical_json(link)))
+        stats["mde_alert_index_rows"]=db.execute("SELECT count(*) FROM mde_alert_observations").fetchone()[0]
+        stats["mde_alert_linked_rows"]=db.execute("SELECT count(*) FROM mde_alert_observations WHERE alert_id IS NOT NULL").fetchone()[0]
+    return dict(stats)
 
 def filters(params):
     conditions=[];values=[]
@@ -109,6 +146,11 @@ def filters(params):
         import ipaddress
         ip=str(ipaddress.ip_address(params["ip"]))
         conditions.append("uid IN (SELECT uid FROM entities WHERE kind='ip' AND value=?)");values.append(ip)
+    if params.get("alert_id"):
+        from .mde_context import alert_id
+        ident=alert_id(params["alert_id"])
+        if ident is None:raise ValueError("expected a single exact MDE alert identifier")
+        conditions.append("uid IN (SELECT uid FROM mde_alert_observations WHERE alert_id=?)");values.append(ident)
     if params.get("uid"):conditions.append("uid=?");values.append(params["uid"])
     if params.get("group"):
         # group membership is bounded, validated at caller; use JSON membership via exact UID.

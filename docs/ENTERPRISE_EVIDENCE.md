@@ -104,6 +104,54 @@ does not identify a process instance; a device can have multiple host labels.
 Use the indexed viewer for complete alert queries, not the static preview.
 Use only synthetic records in public repositories.
 
+## Evidence hardening (0.9.2)
+
+```bash
+chronoforge build timeline.csv --source-config sources.json --compact -o defender-case
+chronoforge verify defender-case
+chronoforge query defender-case --kind mde_alert
+chronoforge query defender-case --alert-id fictional-alert
+chronoforge mde-context defender-case <event_uid> --window-seconds 5
+chronoforge export defender-case -o selected.jsonl --alert-id fictional-alert
+```
+
+With `--compact`, the complete normalized and original rows remain in
+`case.sqlite3`; full duplicate timeline JSONL and CSV are not generated.
+The explicit manifest layout requires all six compact outputs. Use the
+indexed UI or scoped JSONL export; rebuild from original evidence to
+upgrade rather than editing an existing sealed case.
+
+Exact alert filtering accepts a bounded, single opaque identifier. Other
+representations remain verbatim in raw cells until independently validated.
+The context tool separates explicit source-recorded identifier equality
+within the same original source/device from nearby alert, detection and
+linked rows. An alert marker without an ID is never assigned an inferred
+ID. An exact filter may retrieve equal ID values across devices or sources,
+but the context tool does not link those records automatically.
+
+Where a source reports both PID and a creation timestamp with at least
+millisecond precision, the new case identifies a **candidate** tuple scoped
+to the source digest, logical path and machine ID. Initiating process
+references require an earlier/equal recorded creation observation; multiple
+matches remain ambiguous, and missing, future, coarse or self/reused-PID
+parent candidates are not forced. No ProcessUniqueId is manufactured; a
+tuple can still collide and an initiating process is not necessarily a
+parent or proof of causality. Graphs distinguish grouped tuple candidates
+and process-name groups from vendor GUID identities.
+
+Shared-identifier groups are labeled single-source context or cross-source
+file observations; neither proves malicious behavior. Repeated MDE shell
+and interpreter ATT&CK observations in the scoped source/host are
+aggregated by technique with an explicit observation count and up to five
+evidence citations. Raw observations are never removed.
+
+For authorized complete CSV inputs, the local aggregate-only regression helper
+`python validation/reconcile_csv.py CASE CSV --logical-path input1/export.csv`
+verifies the case and original input hash, accepted count, original cells and
+exact source locators. Install ChronoForge or set `PYTHONPATH=src` first.
+Rejected sources or unsupported formats need a separate validation procedure;
+never include real exports in public test fixtures.
+
 ## Vendor specifications
 
 - [Defender XDR process events](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table), [network events](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicenetworkevents-table), [logon events](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicelogonevents-table)

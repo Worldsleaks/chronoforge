@@ -103,6 +103,9 @@ def make_server(case,port=0,token=None,compare_case=None,custody_ledger=None,tru
                     if not custody_ledger:raise ValueError("Start serve with --custody-ledger and trusted public keys")
                     data=verify_custody(primary,custody_ledger,trusted_keys,checkpoint)
                     return self.respond(200,{"verification":data["verification"],"entries":data["entries"][offset:offset+min(limit,100)],"total":len(data["entries"]),"offset":offset})
+                if parts.path=="/api/mde-context":
+                    from .mde_context import context
+                    return self.respond(200,context(primary,params["uid"],int(params.get("window_seconds","5")),min(limit,100)))
                 if parts.path=="/api/graph":return self.respond(200,advanced("graph",params,limit))
                 if parts.path=="/api/investigation":return self.respond(200,advanced("investigate",params,limit))
                 if parts.path=="/api/compare":return self.respond(200,advanced("compare",params,limit))
@@ -122,8 +125,14 @@ def make_server(case,port=0,token=None,compare_case=None,custody_ledger=None,tru
                     tables={"/api/groups":("groups","ts,uid"),"/api/links":("links","uid"),"/api/rejected":("rejects","id")}
                     if parts.path in tables:
                         table,order=tables[parts.path]
-                        rows=list(payloads(db.execute(f"SELECT payload FROM {table} ORDER BY {order} LIMIT ? OFFSET ?",(limit,offset))))
-                        result={"rows":rows,"total":db.execute("SELECT count(*) FROM "+table).fetchone()[0]}
+                        where="";args=[]
+                        if table=="groups" and params.get("quality"):
+                            quality=params["quality"]
+                            if quality not in {"single_source_context","cross_source_observation"}:raise ValueError("invalid correlation quality")
+                            where=" WHERE coalesce(json_extract(payload,'$.quality'),CASE WHEN json_extract(payload,'$.source_count')=1 THEN 'single_source_context' ELSE 'cross_source_observation' END)=?"
+                            args=[quality]
+                        rows=list(payloads(db.execute(f"SELECT payload FROM {table}"+where+f" ORDER BY {order} LIMIT ? OFFSET ?",(*args,limit,offset))))
+                        result={"rows":rows,"total":db.execute("SELECT count(*) FROM "+table+where,args).fetchone()[0]}
                 if result is not None:return self.respond(200,result)
                 return self.respond(404,{"error":"not found"})
             except (ValueError,TypeError,sqlite3.Error,OSError,KeyError,OverflowError) as e:return self.respond(400,{"error":str(e)[:250]})

@@ -29,6 +29,9 @@ async function main(){
       await page.locator("tbody button").first().click();
       await page.getByText("Enterprise / categories_raw",{exact:true}).waitFor();
       await page.getByText("Malware (alertCategory)",{exact:true}).waitFor();
+      await page.getByRole("button",{name:"Review Defender alert context"}).click();
+      await page.getByRole("heading",{name:"Explicit same alert ID (0)"}).waitFor();
+      await page.getByRole("heading",{name:"Temporal context only (0)"}).waitFor();
     }finally{mde.kill()}
   }
   await page.goto(pathToFileURL(path.join(caseDir,"report.html")).href);

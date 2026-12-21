@@ -33,6 +33,9 @@ Explicit verified case catalog, multi-signer signed journal, case-manifest-bound
 ## 0.9.1 — Defender device timeline compatibility · implemented
 Explicit spaced-header CSV profile, alert and antivirus observations, raw vendor linkage, bounded large-field parsing and indexed alert pivots; no automatic timezone/severity/incident verdict.
 
+## 0.9.2 — Defender Evidence Hardening · implemented
+Optional compact indexed layout, exact alert pivots and explicitly separate temporal context, bounded device/source-scoped initiating-process tuple candidates, repeated interpreter aggregation and correlation quality labels. No fabricated process GUID or alert membership.
+
 ## 0.10.0 — Performance & Validation · planned
 - Reproducible 1, 5 and 10 million-event campaigns with explicit resource policy.
 - Corpus of positive/negative scenarios, rule metrics and external parser comparison.

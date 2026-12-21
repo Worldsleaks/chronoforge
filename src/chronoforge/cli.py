@@ -22,12 +22,13 @@ def main(argv=None):
     b.add_argument("--clock-corrections", type=Path, help="JSON logical-source-path to signed seconds mapping")
     b.add_argument("--window-seconds", type=int, default=300)
     b.add_argument("--max-records", type=int, default=1000000)
+    b.add_argument("--compact",action="store_true",help="omit duplicate full timeline CSV/JSONL; complete raw records remain in SQLite")
     b.add_argument("--resume",action="store_true",help="resume a matching incomplete work directory")
     v = sub.add_parser("verify", help="verify case output sizes and hashes against manifest")
     v.add_argument("directory")
     def scope(p):
-        for name in ("host","kind","user","provider","ip","start","end","q","uid","group"):
-            p.add_argument("--"+name)
+        for name in ("host","kind","user","provider","ip","start","end","q","uid","group","alert_id"):
+            p.add_argument("--"+name.replace("_","-"))
     q=sub.add_parser("query",help="query a sealed SQLite case")
     q.add_argument("directory");scope(q);q.add_argument("--limit",type=int,default=100);q.add_argument("--offset",type=int,default=0)
     x=sub.add_parser("export",help="stream selected events as JSONL")
@@ -64,6 +65,8 @@ def main(argv=None):
     vc.add_argument("directory");vc.add_argument("claim",type=Path);scope(vc);vc.add_argument("--max-events",type=int,default=50000)
     re=sub.add_parser("related-evidence",help="retrieve bounded additional observations for an exact citation")
     re.add_argument("directory");re.add_argument("citation");re.add_argument("--before-seconds",type=int,default=300);re.add_argument("--after-seconds",type=int,default=300);re.add_argument("--limit",type=int,default=30)
+    mc=sub.add_parser("mde-context",help="inspect explicit same-alert links and separate temporal alert context")
+    mc.add_argument("directory");mc.add_argument("uid");mc.add_argument("--window-seconds",type=int,default=5);mc.add_argument("--limit",type=int,default=50)
     cat=sub.add_parser("catalog",help="verify and catalog explicitly selected cases");cat.add_argument("directories",nargs="+")
     def custody_common(p):
         p.add_argument("directory");p.add_argument("ledger");p.add_argument("--trusted-key",action="append",required=True)
@@ -92,7 +95,7 @@ def main(argv=None):
             summary = build(opts.inputs, opts.output, opts.case_id, opts.timezone, opts.syslog_year,
                             strict_json(opts.mapping.read_text(encoding="utf-8")) if opts.mapping else None,
                             strict_json(opts.clock_corrections.read_text(encoding="utf-8")) if opts.clock_corrections else None,
-                            opts.window_seconds, opts.max_records, strict_json(opts.source_config.read_text(encoding="utf-8")) if opts.source_config else None, opts.resume)
+                            opts.window_seconds, opts.max_records, strict_json(opts.source_config.read_text(encoding="utf-8")) if opts.source_config else None, opts.resume, compact=opts.compact)
             print(json.dumps({k: summary[k] for k in ("case_id", "status", "event_count", "rejection_count",
                                                      "skipped_count", "source_count", "correlation_count")}, indent=2))
             print(f"Case bundle: {opts.output}")
@@ -107,7 +110,7 @@ def main(argv=None):
             from .investigation import CaseView,validate_scope
             import os,tempfile
             from .normalize import canonical_json
-            params=validate_scope({k:getattr(opts,k) for k in ("host","kind","user","provider","ip","start","end","q","uid","group") if getattr(opts,k)})
+            params=validate_scope({k:getattr(opts,k) for k in ("host","kind","user","provider","ip","start","end","q","uid","group","alert_id") if getattr(opts,k)})
             view=CaseView(opts.directory)
             if opts.command=="query":
                 with view.open() as db:
@@ -131,7 +134,7 @@ def main(argv=None):
             annotate(opts.directory,opts.uid,opts.note,opts.bookmark);return 0
         if opts.command=="ai-export":
             from .interoperability import ai_export
-            params={k:getattr(opts,k) for k in ("host","kind","user","provider","ip","start","end","q","uid","group")}
+            params={k:getattr(opts,k) for k in ("host","kind","user","provider","ip","start","end","q","uid","group","alert_id")}
             result=ai_export(opts.directory,opts.output,params,opts.max_records,opts.chunk_records,opts.chunk_bytes,opts.include_identifiers,opts.acknowledge_sensitive)
             print(json.dumps(result,indent=2));return 2 if result["status"]!="complete" else 0
         if opts.command in {"sign","verify-signature","migrate"}:
@@ -175,6 +178,9 @@ def main(argv=None):
                     result=validate_claim(opts.directory,strict_json(opts.claim.read_text(encoding="utf-8")),opts.max_events,params)
             print(json.dumps(result,indent=2))
             return 2 if opts.command=="validate-claim" and result["status"]!="consistent_with_predicate" else 0
+        if opts.command=="mde-context":
+            from .mde_context import context
+            print(json.dumps(context(opts.directory,opts.uid,opts.window_seconds,opts.limit),indent=2));return 0
         if opts.command=="catalog" or opts.command.startswith("custody-"):
             from . import custody
             if opts.command=="catalog":result=custody.catalog(opts.directories)

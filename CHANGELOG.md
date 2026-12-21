@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.2 — Defender Evidence Hardening
+- Optional compact indexed layout omits redundant timeline CSV/JSONL while retaining complete raw and normalized records and manifest verification; legacy/full bundles remain readable.
+- Indexed exact single-token MDE alert identifiers and device/source-scoped link context. Alert markers without IDs expose nearby observations only, never inferred membership.
+- Source/device/PID/creation-time initiating process candidates with duplicate, missing, reused PID and chronology guardrails; no synthesized GUID or asserted parentage.
+- Distinguish single-source context groups from cross-source file observations; aggregate repeated MDE interpreter behavior with explicit counts and sampled citations.
+- Reduce oversized graph noise using recorded tuple candidate nodes and clearly labeled process-name groups.
+- Correlation derivation reads indexed source paths instead of repeatedly parsing large original payloads.
+- Local viewer, API, CLI and synthetic regression coverage.
+
 ## 0.9.1 — Defender Timeline Compatibility
 - Explicit Defender device timeline CSV adapter, distinct from Advanced Hunting tables.
 - Preserves marker, antivirus detection and vendor technique observations; raw alert linkage, category and severity fields are not inferred.
