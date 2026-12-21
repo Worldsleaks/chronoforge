@@ -8,6 +8,7 @@ from functools import wraps
 from .investigation import CaseView,investigate,validate_scope
 from .comparison import compare
 from .storage import query_events
+from .hypothesis import proposals,validate_claim as check_claim,related_evidence as find_related
 
 SAFE_KINDS={"ssh_auth_success","ssh_auth_failure","process_start","process_create","process_creation",
             "network_connection","network_connect","file_create","file_delete","dns_query","logon","logoff",
@@ -108,6 +109,30 @@ def make_mcp(paths,allow=False,include_identifiers=False,ack=False):
         d=compare(case(left_alias),case(right_alias),scope(start,end),10000,limit)
         return {"left":left_alias,"right":right_alias,"status":d["status"],"notice":d["notice"],"coverage":d["coverage"],"counts":d["counts"],
             **{key:[{"count_difference":x["count_difference"],"sample_evidence":[ref(r) for r in x["sample_evidence"]]} for x in d[key]] for key in ("left_only","right_only")}}
+    @server.tool(annotations=annotations)
+    @guarded
+    def propose_hypotheses(case_alias:str,start:str="",end:str="",limit:int=10)->dict:
+        """Return deterministic structured review proposals with exact CF citations. No model or raw evidence text."""
+        if not 1<=limit<=20:raise ValueError("invalid limit")
+        return {"case":case_alias,**proposals(case(case_alias),scope(start,end),max_events=10000,limit=limit)}
+    @server.tool(annotations=annotations)
+    @guarded
+    def validate_claim(case_alias:str,claim:dict,start:str="",end:str="")->dict:
+        """Check a structured sequence/remote_access/event_fields predicate, not a natural-language conclusion. Field checks are limited to public normalized categories, codes and time semantics."""
+        if claim.get("type")=="event_fields":
+            expected=claim.get("expected")
+            if not isinstance(expected,dict) or set(expected)-{"event_type","event_code","time_semantics"}:raise ValueError("identifier guessing disallowed")
+            if "event_type" in expected and expected["event_type"] not in SAFE_KINDS:raise ValueError("unsupported event kind")
+            if "time_semantics" in expected and expected["time_semantics"] not in SAFE_TIME:raise ValueError("unsupported time semantics")
+            if "event_code" in expected and code(expected["event_code"]) is None:raise ValueError("unsupported event code")
+        return {"case":case_alias,**check_claim(case(case_alias),claim,10000,scope(start,end))}
+    @server.tool(annotations=annotations)
+    @guarded
+    def related_evidence(case_alias:str,citation_id:str,before_seconds:int=300,after_seconds:int=300,limit:int=20)->dict:
+        """Find bounded additional recorded observations sharing an exact scoped account/process reference. Output remains minimized and pseudonymized."""
+        d=find_related(case(case_alias),citation_id,before_seconds,after_seconds,limit)
+        return {"case":case_alias,**{k:v for k,v in d.items() if k!="events"},
+                "events":[{**ref(r),"relationship":r["relationship"]} for r in d["events"]]}
     return server
 
 def run(paths,allow=False,include_identifiers=False,ack=False):

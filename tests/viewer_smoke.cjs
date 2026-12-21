@@ -66,6 +66,14 @@ async function main(){
     await page.getByRole("button",{name:"Case comparison",exact:true}).click();
     await page.getByRole("heading",{name:"Case identity and coverage"}).waitFor();
     await page.getByText("Shared exact IDs",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"AI evidence review",exact:true}).click();
+    await page.getByRole("heading",{name:"Evidence-linked review proposals"}).waitFor();
+    await page.locator("details summary").first().click();
+    await page.getByRole("button",{name:"Check predicate",exact:true}).first().click();
+    await page.getByRole("heading",{name:/consistent_with_predicate|inconclusive|inconsistent/}).waitFor();
+    await page.getByRole("button",{name:"Find related evidence",exact:true}).first().click();
+    await page.getByText("Matched:",{exact:false}).first().waitFor();
+    await page.screenshot({path:"viewer-ai-review.png",fullPage:true});
     await page.getByRole("button",{name:"Investigation review",exact:true}).click();
     await page.getByRole("textbox",{name:"Profile name"}).fill("browser-scope");
     await page.getByRole("button",{name:"Save current scope"}).click();

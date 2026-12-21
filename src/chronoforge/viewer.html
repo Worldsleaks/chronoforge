@@ -20,6 +20,7 @@ details.link-entry{padding:12px 14px;overflow-wrap:anywhere;border-bottom:1px so
 <button data-view="advanced"><span class="ico" aria-hidden="true">⌘</span>Advanced investigation</button>
 <button data-view="graph"><span class="ico" aria-hidden="true">⌘</span>Evidence graph</button>
 <button data-view="compare"><span class="ico" aria-hidden="true">⇄</span>Case comparison</button>
+<button data-view="ai"><span class="ico" aria-hidden="true">◎</span>AI evidence review</button>
 <button data-view="review"><span class="ico" aria-hidden="true">✓</span>Investigation review</button>
 <button data-view="sources"><span class="ico" aria-hidden="true">▤</span>Evidence sources <span class="count" id="nav-sources"></span></button>
 <button data-view="rejected"><span class="ico" aria-hidden="true">!</span>Import review <span class="count" id="nav-rejected"></span></button>
@@ -35,7 +36,7 @@ const E=(tag,cls="",value)=>{const n=document.createElement(tag);if(cls)n.classN
 const fmt=v=>v===null||v===undefined||v===""?"—":Array.isArray(v)?v.join(", "):typeof v==="object"?JSON.stringify(v):String(v);
 const time=v=>v?String(v).replace("T"," ").replace("Z","Z"):"—";
 const btn=(text,action,cls="secondary")=>{const b=E("button",cls,text);b.type="button";b.addEventListener("click",action);return b};
-const titles={graph:["Evidence graph","Inspect recorded entities, role-linked edges and corroborated remote-access candidates."],advanced:["Advanced investigation","Multi-host leads, candidate sequences and evidence-linked ATT&CK mapping."],compare:["Case comparison","Compare independently verified cases and normalized observations."],review:["Investigation review","Save scopes and record human hypotheses with exact evidence."],overview:["Investigation overview","Case coverage, activity and distribution across evidence sources."],timeline:["Forensic timeline","Search normalized records, inspect provenance and annotate evidence."],correlation:["Correlation leads","Shared identifiers in a time window are investigative leads, not proof of compromise."],process:["Process lineage","GUID-based parent references with explicit ambiguity."],sources:["Evidence sources","Original input digests, adapters and recorded coverage."],rejected:["Import review","Inspect unresolved or rejected records and unsupported sources."],notes:["Analyst notes","Bookmarks and notes are stored outside the integrity-sealed case."]};
+const titles={ai:["AI evidence review","Generate structured proposals, validate exact predicates and discover additional observations locally."],graph:["Evidence graph","Inspect recorded entities, role-linked edges and corroborated remote-access candidates."],advanced:["Advanced investigation","Multi-host leads, candidate sequences and evidence-linked ATT&CK mapping."],compare:["Case comparison","Compare independently verified cases and normalized observations."],review:["Investigation review","Save scopes and record human hypotheses with exact evidence."],overview:["Investigation overview","Case coverage, activity and distribution across evidence sources."],timeline:["Forensic timeline","Search normalized records, inspect provenance and annotate evidence."],correlation:["Correlation leads","Shared identifiers in a time window are investigative leads, not proof of compromise."],process:["Process lineage","GUID-based parent references with explicit ambiguity."],sources:["Evidence sources","Original input digests, adapters and recorded coverage."],rejected:["Import review","Inspect unresolved or rejected records and unsupported sources."],notes:["Analyst notes","Bookmarks and notes are stored outside the integrity-sealed case."]};
 let view="overview",state={q:"",host:"",kind:"",ip:"",start:"",end:"",uid:"",group:""},offset=0,limit=50,selected=null,tab="fields",noteList=[],reqid=0,auxOffset=0;
 async function api(path,params={},body){const u=new URL(path,location.origin);for(const [k,v]of Object.entries(params))if(v!==""&&v!==undefined)u.searchParams.set(k,v);
 const headers={"X-ChronoForge-Token":token};if(body!==undefined)headers["Content-Type"]="application/json";
@@ -202,7 +203,37 @@ async function graphView(){
  }catch(e){if(seq===reqid)body.replaceChildren(E("div","notice",e.message))}
 }
 
-function render(){$("content").replaceChildren();if(view==="overview")overview();else if(view==="timeline")timeline();else if(view==="sources")sources();else if(view==="notes")notes();else if(view==="advanced"||view==="compare")advanced(view);else if(view==="review")review();else if(view==="graph")graphView();else aux(view)}
+async function aiReview(){
+ const root=$("content");if(!indexed){root.append(E("div","notice","Use the indexed workspace or chronoforge propose-hypotheses and validate-claim."));return}
+ const controls=panel("Structured hypothesis review"),filters=E("div","controls");
+ for(const [k,l,t]of [["host","Host","text"],["kind","Event type","text"],["start","From UTC (ISO 8601)","text"],["end","To UTC (ISO 8601)","text"],["max_events","Max events","number"]])filters.append(field(l,t,advScope[k],v=>advScope[k]=v));
+ filters.append(btn("Generate review proposals",()=>render(),"primary"));controls.append(filters,E("p","hint","Deterministic proposals from verified local evidence. No model API, natural-language truth judgement or automated compromise verdict."));root.append(controls);
+ const body=E("div");body.append(E("p","hint","Generating review proposals…"));root.append(body);const seq=++reqid;
+ const scope={};for(const k of ["host","kind","start","end"])if(advScope[k])scope[k]=advScope[k];
+ function evaluate(claim,target){
+  return async()=>{
+   target.replaceChildren(E("p","hint","Checking structured predicate…"));
+   try{const x=await api("/api/claim-check",{},{claim,max_events:Number(advScope.max_events),scope});
+    target.replaceChildren(E("h3","",x.status),E("p","hint",x.notice),table(["Check","Result","Interpretation"],x.checks.map(y=>[y.check,y.result,y.detail])));
+    for(const c of x.citations)target.append(btn(c.slice(0,19)+"…",()=>pivot("uid",c.slice(3)),"linkbutton mono"));
+   }catch(e){target.replaceChildren(E("div","notice",e.message))}
+  }
+ }
+ function more(c,target){return async()=>{
+   target.replaceChildren(E("p","hint","Looking for additional scoped observations…"));
+   try{const d=await api("/api/related-evidence",{citation:c,limit:30});target.replaceChildren(E("p","hint",d.notice+" Matched: "+d.matched));if(d.events.length)target.append(referenceTable(d.events));}
+   catch(e){target.replaceChildren(E("div","notice",e.message))}
+ }}
+ const custom=panel("Validate a structured claim"),input=E("textarea"),result=E("div");input.rows=5;input.setAttribute("aria-label","Structured claim JSON");input.placeholder='{"type":"sequence","citations":["CF:...","CF:..."],"requirements":{"same_host":true}}';
+ custom.append(input,btn("Validate JSON claim",()=>{try{evaluate(JSON.parse(input.value),result)()}catch(e){result.replaceChildren(E("div","notice","Invalid JSON claim."))}},"primary"),result);root.append(custom);
+ try{const d=await api("/api/proposals",{...advParams(),limit:30});if(seq!==reqid)return;body.replaceChildren(E("div","notice",d.notice));
+  const p=panel("Evidence-linked review proposals");
+  for(const x of d.proposals){const target=E("div"),related=E("div"),claim=x.claim,c=claim.citations?.[0]||claim.flow,details=candidate(x.title,"Unconfirmed analyst review proposal.",[E("pre","raw",JSON.stringify(claim,null,2)),E("p","hint",x.next_steps.join(" ")),btn("Check predicate",evaluate(claim,target),"primary"),btn("Find related evidence",more(c,related)),target,related]);p.append(details)}
+  if(!d.proposals.length)p.append(E("p","hint","No candidate review proposals in this scope."));p.append(E("pre","raw",JSON.stringify(d.coverage,null,2)));body.append(p);
+ }catch(e){if(seq===reqid)body.replaceChildren(E("div","notice",e.message))}
+}
+
+function render(){$("content").replaceChildren();if(view==="overview")overview();else if(view==="timeline")timeline();else if(view==="sources")sources();else if(view==="notes")notes();else if(view==="advanced"||view==="compare")advanced(view);else if(view==="review")review();else if(view==="graph")graphView();else if(view==="ai")aiReview();else aux(view)}
 async function start(){
     if(indexed){try{S=await api("/api/summary")}catch(e){$("page-title").textContent="Workspace access required";$("content").append(E("div","notice","Open the tokenized local URL printed by chronoforge serve. "+e.message));return}}
 $("case-name").textContent=S.case_id;$("mode-label").textContent=indexed?"Indexed local workspace":"Portable offline preview";

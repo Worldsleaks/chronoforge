@@ -24,11 +24,8 @@ Verified CLI query/export/annotation, stricter manifests/JSON, conflicting alias
 ## 0.7.0 — Attack Reconstruction · implemented
 Bounded evidence graph, interactive indexed view, graph derivatives and corroborated cross-host remote-access candidates with separate address observations. 13 behavior mappings; no complete attack-graph or malicious verdict claim.
 
-## 0.8.0 — AI Investigation · planned
-- Structured hypothesis proposals and deterministic citation/claim validation.
-- Evidence discovery, contradiction checks and coverage-aware review.
-- Model-client MCP validation and minimized output; event fields are untrusted.
-- Vendor-specific host/client integration only when separately authorized and tested.
+## 0.8.0 — AI Investigation · implemented, structured/local scope
+Deterministic proposals, exact structured predicate checks, bounded related evidence discovery, indexed review and eight read-only MCP tools. External model host configuration and vendor-specific ChatGPT/Antigravity workflow validation remain pending. Natural-language claim truth and malicious intent cannot be established by the predicate checker.
 
 ## 0.9.0 — Forensic Case Management · planned
 - Independent case catalog and analyst review history.

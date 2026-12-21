@@ -132,7 +132,7 @@ class AdvancedTests(unittest.TestCase):
                 async with ClientSession(read,write) as session:
                     await session.initialize()
                     ts=await session.list_tools()
-                    self.assertEqual(len(ts.tools),5)
+                    self.assertEqual(len(ts.tools),8)
                     self.assertTrue(all(tool.annotations.readOnlyHint for tool in ts.tools))
                     async def call(name,args):
                         out=await session.call_tool(name,args)
@@ -152,5 +152,13 @@ class AdvancedTests(unittest.TestCase):
                     self.assertNotIn("fictional-linux",json.dumps(inv))
                     cp=await call("compare_cases",{"left_alias":"case-1","right_alias":"case-2"})
                     self.assertEqual(cp["counts"]["shared_exact_event_uids"],13)
+                    proposed=await call("propose_hypotheses",{"case_alias":"case-1"})
+                    self.assertTrue(proposed["proposals"])
+                    checked=await call("validate_claim",{"case_alias":"case-1","claim":proposed["proposals"][0]["claim"]})
+                    self.assertIn(checked["status"],{"consistent_with_predicate","inconclusive","inconsistent"})
+                    denied=await call("validate_claim",{"case_alias":"case-1","claim":{"type":"event_fields","citation_id":d["events"][0]["citation_id"],"expected":{"host":"fictional-linux"}}})
+                    self.assertIn("error",denied)
+                    related=await call("related_evidence",{"case_alias":"case-1","citation_id":d["events"][0]["citation_id"]})
+                    self.assertNotIn("fictional-linux",json.dumps(related))
                     self.assertIn("error",await call("search_events",{"case_alias":"../../etc/passwd"}))
         asyncio.run(asyncio.wait_for(run(),30))

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0 — AI Investigation
+- Deterministic structured hypothesis proposals derived from exact candidate graph/sequence citations.
+- Strict event-field, temporal sequence and corroborated remote-access predicates; explicit consistent/inconsistent/inconclusive assessment, not an attack verdict.
+- Bounded additional same-host process/account evidence discovery; exact citation pivots and coverage.
+- Indexed AI evidence review view, custom JSON claim checker and additional related evidence.
+- Eight local read-only MCP tools, expanded real protocol tests and restricted field checks to prevent guessing protected identifiers. No model API or vendor client integration claimed.
+
 ## 0.7.0 — Attack Reconstruction
 - Bounded evidence graphs of scoped hosts, accounts, processes, IPs, hashes and resources; edge counts and exact sampled citations.
 - Corroborated remote-access candidates based on explicit flow roles, strict chronology and separate address observations; ambiguity and missing bindings reported.

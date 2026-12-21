@@ -82,3 +82,7 @@ Local 0.5.0 run: **47 tests passed**, including the MCP SDK protocol test. The p
 ## 0.5.1–0.7.0 continued validation
 
 Local suites: 51 tests at 0.5.1, 54 at 0.6.0 and 59 at 0.7.0. The 17-source fictional enterprise corpus parses 17 events without rejection; graph reconstruction yields 27 entities, 35 edges and one candidate with three exact references. Negative tests reject conflicting address mappings, missing separate corroboration, incorrect provider and malformed export records. Real vendor tenant logs are not included.
+
+## 0.8.0 AI Investigation
+
+63 tests passed locally, including three additional MCP tools over a real stdio client, negative tests for reversed sequence order, missing citations, scope truncation, field contradictions, hidden identifier guesses, and reviewer API authorization. Proposals are deterministic, typed and citation-based; this does not measure language model accuracy or vendor-specific client compatibility.

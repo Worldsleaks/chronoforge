@@ -40,6 +40,7 @@ def make_server(case,port=0,token=None,compare_case=None):
     from .investigation import CaseView,investigate,validate_scope
     from .comparison import compare
     from .graph import reconstruct
+    from .hypothesis import proposals,validate_claim,related_evidence
     from .reports import render_investigation,render_comparison
     from .review import list_profiles,save_profile,list_hypotheses,add_hypothesis
     primary=CaseView(case);second=CaseView(compare_case) if compare_case else None
@@ -58,6 +59,7 @@ def make_server(case,port=0,token=None,compare_case=None):
             if key not in cache:
                 if kind=="compare":data=compare(primary,second,scope,policy[1],policy[0])
                 elif kind=="graph":data=reconstruct(primary,scope,policy[1],400,800,policy[0],policy[2])
+                elif kind=="proposals":data=proposals(primary,scope,policy[1],min(policy[0],50))
                 else:data=investigate(primary,scope,policy[1],policy[0],policy[2],policy[3])
                 cache.clear();cache[key]=data
             return cache[key]
@@ -88,6 +90,8 @@ def make_server(case,port=0,token=None,compare_case=None):
                 limit=int(params.pop("limit","100"));offset=int(params.pop("offset","0"))
                 if not 1<=limit<=1000 or offset<0:raise ValueError("invalid pagination")
                 primary.assert_current()
+                if parts.path=="/api/proposals":return self.respond(200,advanced("proposals",params,limit))
+                if parts.path=="/api/related-evidence":return self.respond(200,related_evidence(primary,params["citation"],int(params.get("before_seconds","300")),int(params.get("after_seconds","300")),min(limit,50)))
                 if parts.path=="/api/graph":return self.respond(200,advanced("graph",params,limit))
                 if parts.path=="/api/investigation":return self.respond(200,advanced("investigate",params,limit))
                 if parts.path=="/api/compare":return self.respond(200,advanced("compare",params,limit))
@@ -111,20 +115,25 @@ def make_server(case,port=0,token=None,compare_case=None):
                         result={"rows":rows,"total":db.execute("SELECT count(*) FROM "+table).fetchone()[0]}
                 if result is not None:return self.respond(200,result)
                 return self.respond(404,{"error":"not found"})
-            except (ValueError,TypeError,sqlite3.Error,OSError,KeyError) as e:return self.respond(400,{"error":str(e)[:250]})
+            except (ValueError,TypeError,sqlite3.Error,OSError,KeyError,OverflowError) as e:return self.respond(400,{"error":str(e)[:250]})
         def do_POST(self):
             if not self.authenticated() or self.headers.get("Origin")!=f"http://127.0.0.1:{self.server.server_port}":
                 return self.respond(403,{"error":"origin/token denied"})
-            if self.path not in {"/api/notes","/api/profiles","/api/hypotheses"}:return self.respond(404,{"error":"not found"})
+            if self.path not in {"/api/notes","/api/profiles","/api/hypotheses","/api/claim-check"}:return self.respond(404,{"error":"not found"})
             try:
                 length=int(self.headers.get("Content-Length","0"))
                 if not 1<=length<=16000:raise ValueError("invalid body length")
                 body=json.loads(self.rfile.read(length));primary.assert_current()
+                if not isinstance(body,dict):raise ValueError("JSON object required")
+                if self.path=="/api/claim-check":
+                    cap=body.get("max_events",10000)
+                    if type(cap) is not int or not 1<=cap<=20000:raise ValueError("workspace claim validation cap: 20000 events")
+                    return self.respond(200,validate_claim(primary,body["claim"],cap,body.get("scope")))
                 if self.path=="/api/profiles":save_profile(primary,body["name"],body["scope"])
                 elif self.path=="/api/hypotheses":add_hypothesis(primary,body["title"],body["analyst"],body["status"],body.get("support",[]),body.get("contradict",[]),body.get("note",""))
                 else:annotate(primary,body["uid"],body["note"],body.get("bookmark",False))
                 return self.respond(200,{"saved":True})
-            except (ValueError,KeyError,TypeError,sqlite3.Error,OSError) as e:return self.respond(400,{"error":str(e)[:250]})
+            except (ValueError,KeyError,TypeError,sqlite3.Error,OSError,OverflowError) as e:return self.respond(400,{"error":str(e)[:250]})
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
     return server,token
 

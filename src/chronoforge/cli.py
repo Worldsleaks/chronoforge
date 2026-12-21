@@ -58,6 +58,12 @@ def main(argv=None):
     cmp=sub.add_parser("compare",help="compare two verified indexed cases");cmp.add_argument("left");cmp.add_argument("right");advanced(cmp)
     gp=sub.add_parser("graph",aliases=["reconstruct"],help="construct a bounded evidence graph and corroborated remote-access candidates")
     gp.add_argument("directory");scope(gp);gp.add_argument("--max-events",type=int,default=50000);gp.add_argument("--max-nodes",type=int,default=1000);gp.add_argument("--max-edges",type=int,default=2000);gp.add_argument("--limit",type=int,default=100);gp.add_argument("--window-seconds",type=int,default=300);gp.add_argument("-o","--output")
+    pp=sub.add_parser("propose-hypotheses",help="produce structured evidence-linked review proposals")
+    pp.add_argument("directory");scope(pp);pp.add_argument("--max-events",type=int,default=50000);pp.add_argument("--limit",type=int,default=30)
+    vc=sub.add_parser("validate-claim",help="check a structured JSON predicate against exact case citations")
+    vc.add_argument("directory");vc.add_argument("claim",type=Path);scope(vc);vc.add_argument("--max-events",type=int,default=50000)
+    re=sub.add_parser("related-evidence",help="retrieve bounded additional observations for an exact citation")
+    re.add_argument("directory");re.add_argument("citation");re.add_argument("--before-seconds",type=int,default=300);re.add_argument("--after-seconds",type=int,default=300);re.add_argument("--limit",type=int,default=30)
     vd=sub.add_parser("verify-derivative",help="verify report outputs against their separate manifest");vd.add_argument("directory")
     mp=sub.add_parser("mcp",help="local read-only MCP stdio server with explicitly selected cases")
     mp.add_argument("directory");mp.add_argument("--additional-case",action="append",default=[])
@@ -143,6 +149,19 @@ def main(argv=None):
             settings=dict(scope={k:getattr(opts,k) for k in SCOPES if getattr(opts,k)},max_events=opts.max_events,max_nodes=opts.max_nodes,max_edges=opts.max_edges,limit=opts.limit,window_seconds=opts.window_seconds)
             result=graph_report(opts.directory,opts.output,**settings) if opts.output else reconstruct(opts.directory,**settings)
             print(json.dumps(result,indent=2));return 2 if result["status"]!="complete" else 0
+        if opts.command in {"propose-hypotheses","validate-claim","related-evidence"}:
+            from .hypothesis import proposals,validate_claim,related_evidence
+            from .investigation import SCOPES
+            if opts.command=="related-evidence":
+                result=related_evidence(opts.directory,opts.citation,opts.before_seconds,opts.after_seconds,opts.limit)
+            else:
+                params={k:getattr(opts,k) for k in SCOPES if getattr(opts,k)}
+                if opts.command=="propose-hypotheses":result=proposals(opts.directory,params,opts.max_events,opts.limit)
+                else:
+                    if opts.claim.stat().st_size>16384:raise ValueError("claim exceeds input limit")
+                    result=validate_claim(opts.directory,strict_json(opts.claim.read_text(encoding="utf-8")),opts.max_events,params)
+            print(json.dumps(result,indent=2))
+            return 2 if opts.command=="validate-claim" and result["status"]!="consistent_with_predicate" else 0
         if opts.command=="verify-derivative":
             from .reports import verify_derivative
             problems=verify_derivative(opts.directory)
@@ -164,6 +183,6 @@ def main(argv=None):
             return 1
         print("All expected case output sizes and SHA-256 hashes match the manifest.")
         return 0
-    except (OSError, ValueError, RuntimeError, KeyError, TypeError, sqlite3.Error, ImportError) as exc:
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, OverflowError, sqlite3.Error, ImportError) as exc:
         print(f"ChronoForge: {exc}", file=sys.stderr)
         return 1
