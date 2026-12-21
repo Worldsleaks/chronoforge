@@ -15,10 +15,33 @@ Implemented standard MAM decompression, sequence-aware NTFS path candidates, exp
 ## 0.5.0 — Advanced Forensic Investigation
 Implemented bounded multi-host leads, candidate sequences, evidence-gated ATT&CK mapping, case comparison, executive/technical HTML and JSON reports, saved scopes, local human hypotheses, GUI integration and read-only local stdio MCP.
 
-## Future work
-- Independent, multi-analyst signed annotations and custody ledger; current hypotheses are unsigned local metadata.
-- More adapter families (disk, cloud and identity) with strict provenance and optional isolation.
-- Case-level signed metadata with independent custody ledger; formal schema compatibility tests.
-- Accelerated free-text indexed search when justified by benchmark.
+## 0.5.1 — Investigation Hardening · implemented
+Verified CLI query/export/annotation, stricter manifests/JSON, conflicting alias rejection, same-timestamp authentication deduplication and additional regression tests.
+
+## 0.6.0 — Enterprise Evidence · implemented, documented subset
+17 explicit export adapters and synthetic corpus. Real tenant/production export compatibility campaigns remain pending; no live vendor API integration.
+
+## 0.7.0 — Attack Reconstruction · implemented
+Bounded evidence graph, interactive indexed view, graph derivatives and corroborated cross-host remote-access candidates with separate address observations. 13 behavior mappings; no complete attack-graph or malicious verdict claim.
+
+## 0.8.0 — AI Investigation · planned
+- Structured hypothesis proposals and deterministic citation/claim validation.
+- Evidence discovery, contradiction checks and coverage-aware review.
+- Model-client MCP validation and minimized output; event fields are untrusted.
+- Vendor-specific host/client integration only when separately authorized and tested.
+
+## 0.9.0 — Forensic Case Management · planned
+- Independent case catalog and analyst review history.
+- Signed annotations, trusted public keys and separately anchored custody ledger.
+- Case derivative packages with independently verifiable manifests.
+
+## 0.10.0 — Performance & Validation · planned
+- Reproducible 1, 5 and 10 million-event campaigns with explicit resource policy.
+- Corpus of positive/negative scenarios, rule metrics and external parser comparison.
+- Indexed search improvements if benchmark justified.
+
+## 1.0.0 — Professional DFIR Platform · planned
+- Stable schemas/API, release installers, threat model and security audit.
+- Native Windows/macOS/Linux validation and documented operational workflows.
 
 Roadmap items are not implemented claims.

@@ -39,6 +39,7 @@ def notes(case):
 def make_server(case,port=0,token=None,compare_case=None):
     from .investigation import CaseView,investigate,validate_scope
     from .comparison import compare
+    from .graph import reconstruct
     from .reports import render_investigation,render_comparison
     from .review import list_profiles,save_profile,list_hypotheses,add_hypothesis
     primary=CaseView(case);second=CaseView(compare_case) if compare_case else None
@@ -55,7 +56,9 @@ def make_server(case,port=0,token=None,compare_case=None):
                 if second is None:raise ValueError("Start serve with --compare-case to authorize a second case")
                 second.assert_current()
             if key not in cache:
-                data=compare(primary,second,scope,policy[1],policy[0]) if kind=="compare" else investigate(primary,scope,policy[1],policy[0],policy[2],policy[3])
+                if kind=="compare":data=compare(primary,second,scope,policy[1],policy[0])
+                elif kind=="graph":data=reconstruct(primary,scope,policy[1],400,800,policy[0],policy[2])
+                else:data=investigate(primary,scope,policy[1],policy[0],policy[2],policy[3])
                 cache.clear();cache[key]=data
             return cache[key]
     token=token or secrets.token_urlsafe(32)
@@ -85,6 +88,7 @@ def make_server(case,port=0,token=None,compare_case=None):
                 limit=int(params.pop("limit","100"));offset=int(params.pop("offset","0"))
                 if not 1<=limit<=1000 or offset<0:raise ValueError("invalid pagination")
                 primary.assert_current()
+                if parts.path=="/api/graph":return self.respond(200,advanced("graph",params,limit))
                 if parts.path=="/api/investigation":return self.respond(200,advanced("investigate",params,limit))
                 if parts.path=="/api/compare":return self.respond(200,advanced("compare",params,limit))
                 if parts.path=="/api/report":

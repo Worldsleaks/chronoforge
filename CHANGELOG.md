@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 — Attack Reconstruction
+- Bounded evidence graphs of scoped hosts, accounts, processes, IPs, hashes and resources; edge counts and exact sampled citations.
+- Corroborated remote-access candidates based on explicit flow roles, strict chronology and separate address observations; ambiguity and missing bindings reported.
+- Interactive indexed graph with node selection, filtered entity search, paginated relationships and evidence pivots.
+- Portable graph JSON/HTML derivative with independent integrity manifest.
+- Three new ATT&CK behavior mappings (Python, account creation, group membership addition), yielding 13 technique/sub-technique rules.
+- Reproducible enterprise scenario and negative tests for conflicting/absent endpoint bindings and capped scopes.
+
 ## 0.6.0 — Enterprise Evidence
 - 17 explicit offline source profiles for enterprise EDR, identity, SIEM, cloud, firewall, HTTP/WAF, auditd and Kubernetes exports.
 - Preserve source record and typed adapter metadata; distinguish source/destination, local/remote and receipt vs occurrence.

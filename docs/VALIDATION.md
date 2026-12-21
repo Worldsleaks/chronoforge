@@ -78,3 +78,7 @@ workflow runs the same workload on demand.
 The fictional 13-event fixture yields 2 multi-host leads, 4 candidate sequences and 6 ATT&CK candidates. The self-comparison yields 13 exact shared event IDs and 13 shared normalized observations. The regression suite checks exact evidence resolution, deterministic output, false provider matching, ambiguous GUIDs, scope caps, independent derivative tamper detection and report escaping, review sidecars, authorization of loopback endpoints, and real MCP stdio protocol calls with pseudonymization. The prior 0.4.x public native parser corpus remains separate. These checks do not represent measured detection recall on enterprise incidents or an independent forensic certification.
 
 Local 0.5.0 run: **47 tests passed**, including the MCP SDK protocol test. The pinned public replay was rerun on the same release: 951 events from seven sources, sealed case verified.
+
+## 0.5.1–0.7.0 continued validation
+
+Local suites: 51 tests at 0.5.1, 54 at 0.6.0 and 59 at 0.7.0. The 17-source fictional enterprise corpus parses 17 events without rejection; graph reconstruction yields 27 entities, 35 edges and one candidate with three exact references. Negative tests reject conflicting address mappings, missing separate corroboration, incorrect provider and malformed export records. Real vendor tenant logs are not included.

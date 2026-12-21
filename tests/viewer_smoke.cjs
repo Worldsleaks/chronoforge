@@ -55,6 +55,14 @@ async function main(){
     check((await download).suggestedFilename()==="chronoforge-technical.html","report download");
     await page.locator("details[open] tbody button").first().click();
     await page.getByText("Evidence pivot active.",{exact:false}).waitFor();
+    await page.getByRole("button",{name:"Evidence graph",exact:true}).click();
+    await page.getByRole("heading",{name:"Interactive evidence graph"}).waitFor();
+    await page.locator(".graph-node circle").first().click();
+    await page.getByRole("button",{name:"Inspect evidence"}).first().click();
+    await page.locator(".graph-evidence tbody button").first().waitFor();
+    await page.screenshot({path:"viewer-graph.png",fullPage:true});
+    await page.locator(".graph-evidence tbody button").first().click();
+    await page.getByText("Evidence pivot active.",{exact:false}).waitFor();
     await page.getByRole("button",{name:"Case comparison",exact:true}).click();
     await page.getByRole("heading",{name:"Case identity and coverage"}).waitFor();
     await page.getByText("Shared exact IDs",{exact:true}).waitFor();

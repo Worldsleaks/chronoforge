@@ -56,6 +56,8 @@ def main(argv=None):
     inv=sub.add_parser("investigate",aliases=["report"],help="generate advanced evidence-linked investigation and reports")
     inv.add_argument("directory");advanced(inv);inv.add_argument("--window-seconds",type=int,default=300);inv.add_argument("--chain-seconds",type=int,default=900);inv.add_argument("--profile")
     cmp=sub.add_parser("compare",help="compare two verified indexed cases");cmp.add_argument("left");cmp.add_argument("right");advanced(cmp)
+    gp=sub.add_parser("graph",aliases=["reconstruct"],help="construct a bounded evidence graph and corroborated remote-access candidates")
+    gp.add_argument("directory");scope(gp);gp.add_argument("--max-events",type=int,default=50000);gp.add_argument("--max-nodes",type=int,default=1000);gp.add_argument("--max-edges",type=int,default=2000);gp.add_argument("--limit",type=int,default=100);gp.add_argument("--window-seconds",type=int,default=300);gp.add_argument("-o","--output")
     vd=sub.add_parser("verify-derivative",help="verify report outputs against their separate manifest");vd.add_argument("directory")
     mp=sub.add_parser("mcp",help="local read-only MCP stdio server with explicitly selected cases")
     mp.add_argument("directory");mp.add_argument("--additional-case",action="append",default=[])
@@ -133,6 +135,13 @@ def main(argv=None):
             else:
                 settings.update(window_seconds=opts.window_seconds,chain_seconds=opts.chain_seconds)
                 result=investigation_report(opts.directory,opts.output,opts.language,**settings) if opts.output else investigate(opts.directory,**settings)
+            print(json.dumps(result,indent=2));return 2 if result["status"]!="complete" else 0
+        if opts.command in {"graph","reconstruct"}:
+            from .graph import reconstruct
+            from .reports import graph_report
+            from .investigation import SCOPES
+            settings=dict(scope={k:getattr(opts,k) for k in SCOPES if getattr(opts,k)},max_events=opts.max_events,max_nodes=opts.max_nodes,max_edges=opts.max_edges,limit=opts.limit,window_seconds=opts.window_seconds)
+            result=graph_report(opts.directory,opts.output,**settings) if opts.output else reconstruct(opts.directory,**settings)
             print(json.dumps(result,indent=2));return 2 if result["status"]!="complete" else 0
         if opts.command=="verify-derivative":
             from .reports import verify_derivative

@@ -24,6 +24,9 @@ MAX_MEMBERSHIPS=500000
 NOTICE="Candidate observations only; temporal order/shared identifiers do not establish compromise, causality or attribution."
 TECHNIQUES={
  "T1110":("Brute Force","Credential Access"),
+ "T1059.006":("Python","Execution"),
+ "T1136":("Create Account","Persistence"),
+ "T1098":("Account Manipulation","Persistence / Privilege Escalation"),
  "T1021.004":("SSH","Lateral Movement"),
  "T1021.001":("Remote Desktop Protocol","Lateral Movement"),
  "T1059.001":("PowerShell","Execution"),
@@ -34,7 +37,7 @@ TECHNIQUES={
  "T1547.001":("Registry Run Keys / Startup Folder","Persistence / Privilege Escalation"),
  "T1070.001":("Clear Windows Event Logs","Defense Evasion"),
 }
-RULESET="chronoforge-advanced/2"
+RULESET="chronoforge-advanced/3"
 SCOPES={"host","kind","user","provider","ip","start","end","q","uid","group"}
 PROCESS_KINDS={"process_start","process_create","process_creation"}
 NETWORK_KINDS={"network_connection","network_connect"}
@@ -237,7 +240,12 @@ def direct_mappings(e):
         shell={"powershell.exe":"T1059.001","pwsh.exe":"T1059.001","pwsh":"T1059.001",
                "cmd.exe":"T1059.003","bash":"T1059.004","sh":"T1059.004","zsh":"T1059.004",
                "dash":"T1059.004","ksh":"T1059.004"}.get(name)
+        if not shell and re.fullmatch(r"python(?:3(?:\.\d+)?)?(?:\.exe)?",name):shell="T1059.006"
         if shell:yield _mapped(shell,"interpreter-execution","Process creation of an identified shell/interpreter, not malicious execution.",[e])
+    if provider==SECURITY and e.code=="4720":
+        yield _mapped("T1136","account-created","Windows Security user account creation; authorized provisioning is possible.",[e])
+    if provider==SECURITY and e.code in {"4728","4732","4756"}:
+        yield _mapped("T1098","security-group-membership-added","Windows Security member added to a security-enabled group; privileges and intent are not inferred.",[e])
     if provider==SECURITY and e.code=="4698":
         yield _mapped("T1053.005","scheduled-task-created","Windows Security scheduled-task creation observation.",[e])
     if provider=="service control manager" and e.code=="7045":

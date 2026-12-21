@@ -8,7 +8,7 @@
 
 ChronoForge brings heterogeneous forensic evidence into a single, indexed UTC timeline. Use it entirely from the command line, open a portable HTML preview, or launch a local interactive investigation workspace. ChronoForge itself performs no cloud API calls, telemetry or external uploads; optional MCP model clients may process authorized tool results.
 
-**Current version: 0.6.0 · Enterprise Evidence** · Python 3.10+ · MIT · local/offline
+**Current version: 0.7.0 · Attack Reconstruction** · Python 3.10+ · MIT · local/offline
 
 > Analyst tooling for authorized investigations, not certified forensic acquisition software. Shared identifiers and artifact timestamps are investigative observations, not proof of compromise, attribution or causation.
 
@@ -18,7 +18,7 @@ ChronoForge brings heterogeneous forensic evidence into a single, indexed UTC ti
 |---|---|
 | 🖥️ Multi-host correlation | Exact shared IPs, SHA-256 and namespaced upstream pseudonyms with evidence roles |
 | ⛓️ Candidate sequences | Remote logon, process and network observations with strict time/GUID rules |
-| 🎯 MITRE ATT&CK | Ten evidence-gated technique/sub-technique rules with exact `CF:` citations |
+| 🎯 MITRE ATT&CK | Thirteen evidence-gated technique/sub-technique rules with exact `CF:` citations |
 | 🔄 Case comparison | Exact UID overlap vs normalized observation differences, counts and sample evidence |
 | 📑 Reporting | Executive and technical HTML, JSON and independent derivative integrity manifest |
 | 🧠 Analyst review | Reusable scopes and human hypotheses with supporting/contradicting references |
@@ -44,6 +44,17 @@ chronoforge build examples/enterprise --source-config examples/enterprise-source
 chronoforge verify enterprise-case
 chronoforge serve enterprise-case
 ```
+
+## 🕸️ Attack Reconstruction
+
+Explore the interactive evidence graph, scope-aware identity relationships, and corroborated remote-access candidates. Each relationship carries exact evidence samples and coverage counters. Graphs are hypotheses and observations, not confirmed attack paths.
+
+```bash
+chronoforge graph enterprise-case -o graph-report
+chronoforge verify-derivative graph-report
+```
+
+[Graph and reconstruction guide](docs/ATTACK_RECONSTRUCTION.md)
 
 ## Quick start
 

@@ -98,11 +98,23 @@ def comparison_report(left,right,output,language="en",**settings):
     views=[case_view(left),case_view(right)];data=compare(*views,**settings)
     _publish(output,views,{"comparison.json":json.dumps(data,ensure_ascii=True,indent=2)+"\n","comparison.html":render_comparison(data,language)},"comparison")
     return data
+def graph_report(case,output,**settings):
+    from .graph import reconstruct
+    view=case_view(case);data=reconstruct(view,**settings)
+    body='<p class="warn">'+e(data["notice"])+"</p>"
+    body+=block("Coverage",table(("Field","Value"),data["coverage"].items()))
+    labels={x["id"]:x["label"] for x in data["nodes"]}
+    body+=block("Recorded graph relationships",table(("Source","Relationship","Target","Observations","Sample citations"),(
+        (labels[x["source"]],x["relationship"],labels[x["target"]],x["count"],", ".join(r["citation_id"] for r in x["evidence"])) for x in data["edges"])))
+    for c in data["remote_access_candidates"]:
+        body+=block("Candidate: "+c["source_host"]+" → "+c["target_host"],"<p>"+e(c["basis"])+"</p>"+refs(c["evidence"]))
+    _publish(output,[view],{"graph.json":json.dumps(data,ensure_ascii=True,indent=2)+"\n","graph.html":document("Evidence graph",body,"en")},"graph")
+    return data
 def verify_derivative(path):
     path=Path(path)
     if path.is_symlink() or (path/"manifest.json").is_symlink():raise ValueError("invalid derivative path")
     data=json.loads((path/"manifest.json").read_text(encoding="utf-8"))
-    sets={"investigation":{"investigation.json","executive.html","technical.html"},"comparison":{"comparison.json","comparison.html"}}
+    sets={"investigation":{"investigation.json","executive.html","technical.html"},"comparison":{"comparison.json","comparison.html"},"graph":{"graph.json","graph.html"}}
     if data.get("schema_version")!="chronoforge.derivative/1" or data.get("kind") not in sets or set(data.get("outputs",{}))!=sets[data["kind"]]:
         raise ValueError("invalid derivative manifest")
     problems=[]

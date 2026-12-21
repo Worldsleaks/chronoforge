@@ -52,7 +52,7 @@ not a full advanced analysis surface.
   explain all of these leads. Collector/reception and artifact timestamps
   cannot establish the candidate chronology.
 
-Rule policy `chronoforge-advanced/2` is deterministic. Defaults: 50,000
+Rule policy `chronoforge-advanced/3` is deterministic. Defaults: 50,000
 matched events per case (hard cap 100,000), 200 candidates per category
 (cap 1,000), 300-second correlation window and 900-second per-step
 sequence window. The indexed GUI defaults to 10,000 events and 60 results
@@ -68,7 +68,7 @@ not severity. An import's rejects and skips remain visible.
 
 ## Evidence-based MITRE ATT&CK mapping
 
-Ten narrow techniques/sub-techniques are supported by this initial
+Thirteen narrow techniques/sub-techniques are supported by this initial
 rule set; each mapping includes the technique reference, rule basis and
 evidence. The table enumerates the mapping intent, not detection coverage.
 
@@ -84,6 +84,9 @@ evidence. The table enumerates the mapping intent, not detection coverage.
 | T1543.003 | Service Control Manager 7045 |
 | T1547.001 | Sysmon 13 with explicit Run/RunOnce target object |
 | T1070.001 | Windows Security 1102 |
+| T1059.006 | Identified Python interpreter process creation |
+| T1136 | Windows Security 4720 account creation |
+| T1098 | Windows Security 4728/4732/4756 group membership addition |
 
 See [MITRE ATT&CK Enterprise techniques](https://attack.mitre.org/techniques/enterprise/).
 Authorized shell/remote access, service installation and task creation
