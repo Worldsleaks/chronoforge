@@ -33,7 +33,7 @@ class GraphTests(unittest.TestCase):
         d=reconstruct(self.case,max_nodes=3,max_edges=1,max_events=5)
         self.assertEqual(d["status"],"review_required")
         self.assertLessEqual(len(d["nodes"]),3);self.assertLessEqual(len(d["edges"]),1)
-        self.assertEqual(d["coverage"]["omitted_events"],12)
+        self.assertEqual(d["coverage"]["omitted_events"],13)
         self.assertFalse(reconstruct(self.case,{"host":"fictional-endpoint.example"})["remote_access_candidates"])
         with self.assertRaises(ValueError):reconstruct(self.case,max_nodes=5001)
     def test_binding_conflict_and_no_independent_target(self):

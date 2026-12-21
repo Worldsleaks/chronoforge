@@ -49,5 +49,9 @@
   },
   "input1/enterprise/kubernetes-audit.jsonl": {
     "adapter": "kubernetes-audit"
+  },
+  "input1/enterprise/mde-timeline.csv": {
+    "adapter": "mde-timeline",
+    "timezone": "UTC"
   }
 }

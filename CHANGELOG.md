@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1 — Defender Timeline Compatibility
+- Explicit Defender device timeline CSV adapter, distinct from Advanced Hunting tables.
+- Preserves marker, antivirus detection and vendor technique observations; raw alert linkage, category and severity fields are not inferred.
+- Bounded CSV field and aggregate row limits (4 MiB characters), retaining large script and JSON fields intact.
+- Dedicated indexed alert/detection pivots and synthetic regression tests.
+- Requires explicit timezone for offset-free timestamps; no assumption by default.
+
 ## 0.9.0 — Forensic Case Management
 - Explicit verified case catalog and read-only indexed cases/custody view.
 - Case-manifest-bound multi-signer Ed25519 statement journal with ordered digest links and exact evidence citations. Signing keys remain local and public trust is explicitly specified.

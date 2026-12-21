@@ -30,6 +30,9 @@ Deterministic proposals, exact structured predicate checks, bounded related evid
 ## 0.9.0 — Forensic Case Management · implemented, local signed scope
 Explicit verified case catalog, multi-signer signed journal, case-manifest-bound digest chain, independently retained signed checkpoints, portable signed review packages and read-only indexed inspection. Not an authenticated collaborative service or certified acquisition/custody authority. External trusted key management and checkpoint retention required.
 
+## 0.9.1 — Defender device timeline compatibility · implemented
+Explicit spaced-header CSV profile, alert and antivirus observations, raw vendor linkage, bounded large-field parsing and indexed alert pivots; no automatic timezone/severity/incident verdict.
+
 ## 0.10.0 — Performance & Validation · planned
 - Reproducible 1, 5 and 10 million-event campaigns with explicit resource policy.
 - Corpus of positive/negative scenarios, rule metrics and external parser comparison.

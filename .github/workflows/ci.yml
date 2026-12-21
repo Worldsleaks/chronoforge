@@ -41,7 +41,8 @@ jobs:
       - run: chronoforge build examples/synthetic --case-id UI-CI -o demo-case
       - run: npm install --no-save playwright@1.62.1
       - run: npx playwright install --with-deps chromium
-      - run: node tests/viewer_smoke.cjs demo-case
+      - run: chronoforge build examples/enterprise --source-config examples/enterprise-sources.json -o enterprise-case
+      - run: node tests/viewer_smoke.cjs demo-case enterprise-case
       - uses: actions/upload-artifact@v4
         if: always()
         with:

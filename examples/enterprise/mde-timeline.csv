@@ -1,0 +1,2 @@
+Event Time,Machine Id,Computer Name,Action Type,Categories,Severities,Alert Ids,Data Type,Additional Fields
+2026-01-02T10:00:00.123,synthetic-device,test-endpoint.example,Alert,Malware (alertCategory),,,Events,

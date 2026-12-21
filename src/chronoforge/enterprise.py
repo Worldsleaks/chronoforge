@@ -8,7 +8,7 @@ from datetime import datetime,timezone,timedelta
 from .adapters import records as base_records,strict_json,MAX_LINE
 from .normalize import lookup,scalar,addresses,canonical_json
 
-ADAPTERS={"mde-process","mde-network","mde-logon","entra-signin","entra-audit","chronicle-udm",
+ADAPTERS={"mde-timeline","mde-process","mde-network","mde-logon","entra-signin","entra-audit","chronicle-udm",
           "arcsight-cef","splunk-json","elastic-ecs","fortigate","web-access-json","gcp-http",
           "aws-cloudtrail","azure-activity","gcp-audit","linux-auditd","kubernetes-audit"}
 
@@ -50,9 +50,72 @@ def result(raw,adapter,ts,kind,provider,meta=None,semantics="source_record_time"
     return {"timestamp":ts,"event_type":kind,"provider":provider,**fields,
             "_time_semantics":semantics,"_enterprise":{"adapter":adapter,**(meta or {})},"_enterprise_original":raw}
 
+def mde_timeline(row):
+    """Defender device timeline CSV, distinct from advanced hunting tables.
+
+    Keep marker/technique records as vendor observations, not verdicts. The
+    original spaced-header export survives verbatim as parsed CSV cells.
+    """
+    def v(k):return scalar(row.get(k))
+    ts,host,device,action,datatype=(v(k) for k in ("Event Time","Computer Name","Machine Id","Action Type","Data Type"))
+    if not all((ts,host,device,action,datatype)):
+        raise ValueError("timeline requires Event Time, Computer Name, Machine Id, Action Type and Data Type")
+    def acct(prefix=""):
+        name=v(prefix+"Account Name");domain=v(prefix+"Account Domain")
+        return domain+"\\"+name if name and domain else name
+    meta={"action":action,"device_id":device,"report_id":v("Report Id"),"data_type":datatype,
+          "alert_ids_raw":v("Alert Ids"),"categories_raw":v("Categories"),"severities_raw":v("Severities"),
+          "is_marked_raw":v("Is Marked")}
+    local,remote=v("Local IP"),v("Remote IP")
+    meta.update(local_ips=addresses(local),remote_ips=addresses(remote),local_port=v("Local Port"),remote_port=v("Remote Port"),protocol=v("Protocol"))
+    fields={"host":host,"event_code":action,"message":action,"user":acct("Initiating Process "),
+            "process":v("Initiating Process File Name"),"pid":v("Initiating Process Id"),
+            "parent_pid":v("Initiating Process Parent Id"),"command_line":v("Initiating Process Command Line"),
+            "sha256":v("Initiating Process SHA256")}
+    kind="mde_timeline_event"
+    if action=="Alert":
+        kind="mde_alert"
+        # A marker may contain no id, title or severity. Never fabricate them.
+        fields["message"]="Defender alert marker"
+    elif action=="AntivirusDetection":
+        kind="mde_antivirus_detection"
+        details=row.get("Additional Fields")
+        if details:
+            try:parsed=strict_json(details)
+            except ValueError:parsed=None
+            if isinstance(parsed,dict):
+                meta["antivirus"]={k:parsed[k] for k in ("ThreatName","WasExecutingWhileDetected","Action","WasRemediated","IsPassiveMode") if k in parsed and isinstance(parsed[k],(str,int,bool))}
+                if scalar(parsed.get("ThreatName")):fields["message"]=scalar(parsed["ThreatName"])
+            else:meta["additional_fields_status"]="unparsed"
+        # File target hash is retained separately from its initiating process.
+        meta["target_sha256"]=v("Sha256")
+        fields["file_path"]=v("Folder Path")
+    elif datatype=="Techniques":
+        kind="mde_technique"
+    elif action=="ProcessCreated":
+        kind="process_start"
+        fields.update(user=acct(),process=v("File Name"),pid=v("Process Id"),parent_pid=v("Initiating Process Id"),
+                      command_line=v("Process Command Line"),file_path=v("Folder Path"),sha256=v("Sha256"))
+    elif action in {"ConnectionSuccess","ConnectionFailed","InboundConnectionAccepted"}:
+        direction="inbound" if action=="InboundConnectionAccepted" else "outbound"
+        meta["direction"]=direction
+        fields.update(source_ip=remote if direction=="inbound" else local,destination_ip=local if direction=="inbound" else remote)
+        kind="network_connection_failed" if action=="ConnectionFailed" else "network_connection"
+    elif action in {"LogonSuccess","LogonFailed"}:
+        kind="auth_success" if action=="LogonSuccess" else "auth_failure"
+        fields.update(user=acct(),source_ip=remote)
+        meta.update(logon_type=v("Logon Type"),outcome="success" if action=="LogonSuccess" else "failure")
+    elif action in {"FileCreated","FileDeleted","FileRenamed","FileModified"}:
+        kind={"FileCreated":"file_create","FileDeleted":"file_delete","FileRenamed":"file_rename","FileModified":"file_modify"}[action]
+        fields["file_path"]=v("Folder Path")
+        meta["target_sha256"]=v("Sha256")
+    # PID alone (even with a reported creation time) is not a vendor unique ID.
+    return result(row,"mde-timeline",ts,kind,"Microsoft Defender for Endpoint timeline",meta,**fields)
+
 def transform(adapter,row):
     if not isinstance(row,dict):raise ValueError("expected an event object")
     raw=row
+    if adapter=="mde-timeline":return mde_timeline(row)
     if adapter.startswith("mde-"):
         ts=require(row,"Timestamp");host=require(row,"DeviceName")
         device=get(row,"DeviceId");action=scalar(require(row,"ActionType"))
@@ -264,6 +327,7 @@ def input_rows(path,adapter):
                     yield str(n),parser(line.strip()),None
                 except ValueError as exc:yield str(n),None,str(exc)
         return
+    if adapter=="mde-timeline" and path.suffix.lower()!=".csv":raise ValueError("mde-timeline requires explicit CSV export")
     fmt={".json":"json",".jsonl":"jsonl",".ndjson":"jsonl",".csv":"csv"}.get(path.suffix.lower())
     if not fmt:raise ValueError("enterprise adapter expects JSON, JSONL or CSV")
     for loc,row,err in base_records(path,fmt):

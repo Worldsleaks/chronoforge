@@ -54,16 +54,24 @@ def records(path, adapter, year=None):
         for n, row in enumerate(rows, 1):
             yield str(n), row, None
     elif adapter == "csv":
-        with path.open(encoding="utf-8-sig", newline="") as f:
-            reader = csv.DictReader(f, strict=True)
-            if not reader.fieldnames or len(set(reader.fieldnames)) != len(reader.fieldnames):
-                raise ValueError("CSV requires unique column names")
-            for n, row in enumerate(reader, 1):
-                locator = f"record:{n};ending_line:{reader.line_num}"
-                if None in row or any(v is None for v in row.values()):
-                    yield locator, None, "CSV row does not match header width"
-                else:
-                    yield locator, row, None
+        # Defender timeline exports can contain long script/JSON fields. Keep
+        # a finite parser limit rather than silently truncating evidence.
+        previous_limit = csv.field_size_limit(MAX_LINE)
+        try:
+            with path.open(encoding="utf-8-sig", newline="") as f:
+                reader = csv.DictReader(f, strict=True)
+                if not reader.fieldnames or len(set(reader.fieldnames)) != len(reader.fieldnames):
+                    raise ValueError("CSV requires unique column names")
+                for n, row in enumerate(reader, 1):
+                    locator = f"record:{n};ending_line:{reader.line_num}"
+                    if None in row or any(v is None for v in row.values()):
+                        yield locator, None, "CSV row does not match header width"
+                    elif sum(len(v) for v in row.values()) > MAX_LINE:
+                        yield locator, None, "CSV record exceeds size limit"
+                    else:
+                        yield locator, row, None
+        finally:
+            csv.field_size_limit(previous_limit)
     elif adapter == "windows-xml":
         if path.stat().st_size > MAX_XML_BYTES:
             raise ValueError("XML exceeds 32 MiB; split the export")

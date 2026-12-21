@@ -10,6 +10,27 @@ async function main(){
   const errors=[];page.on("pageerror",e=>errors.push(String(e)));
   const caseDir=path.resolve(process.argv[2]||"demo-case");
   const check=(v,m)=>{if(!v)throw Error(m)};
+  const enterpriseDir=process.argv[3]&&path.resolve(process.argv[3]);
+  if(enterpriseDir){
+    await page.goto(pathToFileURL(path.join(enterpriseDir,"report.html")).href);
+    await page.getByRole("heading",{name:"Defender timeline alerts and detections"}).waitFor();
+    await page.getByText("Indexed workspace required",{exact:true}).first().waitFor();
+    const mde=spawn("chronoforge",["serve",enterpriseDir],{stdio:["ignore","pipe","pipe"]});
+    try{
+      const url=await new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>reject(Error("Defender workspace startup timed out")),10000);let buffer="";
+        mde.stdout.on("data",chunk=>{buffer+=chunk;const m=buffer.match(/http:\/\/127\.0\.0\.1:\d+\/#[A-Za-z0-9_-]+/);if(m){clearTimeout(timer);resolve(m[0])}});
+        mde.once("exit",code=>{clearTimeout(timer);reject(Error("Defender workspace exited "+code))});
+      });
+      await page.goto(url);
+      await page.getByRole("button",{name:"View alert markers"}).click();
+      await page.getByText("mde_alert",{exact:true}).waitFor();
+      check(await page.locator("tbody tr").count()===1,"Defender marker pivot should return exactly one row");
+      await page.locator("tbody button").first().click();
+      await page.getByText("Enterprise / categories_raw",{exact:true}).waitFor();
+      await page.getByText("Malware (alertCategory)",{exact:true}).waitFor();
+    }finally{mde.kill()}
+  }
   await page.goto(pathToFileURL(path.join(caseDir,"report.html")).href);
   await page.getByRole("heading",{name:"Investigation overview"}).waitFor();
   await page.screenshot({path:"viewer-desktop.png"});

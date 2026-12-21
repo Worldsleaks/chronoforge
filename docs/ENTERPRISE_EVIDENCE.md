@@ -1,4 +1,4 @@
-# Enterprise Evidence — 0.6.0
+# Enterprise Evidence
 
 ChronoForge reads **offline exported records**, not live vendor services. No
 vendor credentials, connectors, upload or API authentication are required.
@@ -16,7 +16,7 @@ chronoforge serve enterprise-case
 chronoforge investigate enterprise-case -o enterprise-report
 ```
 
-The fictional corpus contains 17 source files and 17 events, one per explicit
+The fictional corpus contains 18 source files and 18 events, one per explicit
 profile. It tests representative field shapes, including nanosecond times,
 multi-valued IPs, wrapped JSON and malformed records. It is not commercial
 certification or validation against an enterprise tenant.
@@ -25,6 +25,7 @@ certification or validation against an enterprise tenant.
 
 | Adapter | Supported exported subset / interpretation |
 |---|---|
+| `mde-timeline` | Defender device timeline CSV (spaced headers). Explicit alert markers, antivirus detections, technique observations and selected process/file/network/authentication actions. Original cells and vendor categories/IDs/severity values preserved. |
 | `mde-process` | Advanced hunting DeviceProcessEvents, explicit ProcessCreated; device-scoped ProcessUniqueId and InitiatingProcessUniqueId are namespaced hashes, **not** Windows Sysmon GUIDs; PID alone is not used as process identity. |
 | `mde-network` | DeviceNetworkEvents: explicit ConnectionSuccess/ConnectionFailed outbound, InboundConnectionAccepted inbound; unknown direction retains local/remote role metadata but does not invent source/destination. |
 | `mde-logon` | DeviceLogonEvents: LogonSuccess/LogonFailed, RemoteInteractive permits narrowly scoped RDP candidates. |
@@ -70,6 +71,38 @@ Unknown event/action values are retained as neutral observations. No
 attacker identity, malicious verdict, or successful operation is inferred
 just from an event name. Enterprise detail fields are available in the
 indexed UI, and raw content is not returned by the default MCP tool set.
+
+## Defender device timeline CSV (0.9.1)
+
+This portal export is not the Advanced Hunting schema. Unpack the authorized
+ZIP outside the case, then configure the logical filename explicitly:
+
+```json
+{"input1/timeline.csv": {"adapter": "mde-timeline", "timezone": "UTC"}}
+```
+
+```bash
+chronoforge build timeline.csv --source-config sources.json -o defender-case
+chronoforge verify defender-case
+chronoforge query defender-case --kind mde_alert
+chronoforge query defender-case --kind mde_antivirus_detection
+chronoforge serve defender-case
+```
+
+Supply the actual export timezone if known; UTC here is illustrative, never
+a default. An offset-free Event Time without an explicit timezone is rejected.
+CSV fields and total decoded row values are bounded to 4 MiB characters;
+oversized input is reported rather than silently truncated. All original
+fields, including script/JSON strings, are retained as untrusted evidence.
+Alert markers can lack an ID, title or severity; linked event rows carry
+raw Alert Ids, Categories and Severities without interpreting numeric flags.
+Antivirus details expose typed source-reported threat name/remediation
+fields when valid JSON; no execution or containment verdict is inferred.
+Technique rows are vendor labels, not independently established ATT&CK
+findings. Unknown actions are generic timeline observations. PID alone
+does not identify a process instance; a device can have multiple host labels.
+Use the indexed viewer for complete alert queries, not the static preview.
+Use only synthetic records in public repositories.
 
 ## Vendor specifications
 
