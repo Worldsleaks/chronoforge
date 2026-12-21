@@ -36,6 +36,9 @@ Explicit spaced-header CSV profile, alert and antivirus observations, raw vendor
 ## 0.9.2 — Defender Evidence Hardening · implemented
 Optional compact indexed layout, exact alert pivots and explicitly separate temporal context, bounded device/source-scoped initiating-process tuple candidates, repeated interpreter aggregation and correlation quality labels. No fabricated process GUID or alert membership.
 
+## 0.9.3 — Chronicle Search Evidence Fidelity · implemented
+Preserve flattened search CSVs including missing timestamps, with separate integrity-sealed observations, exact UDM IP roles and HTTP/action filters, original-row reconciliation and indexed review. Temporal graph, correlation and ATT&CK exclude undated records. Re-export explicit event timestamps to enable chronology.
+
 ## 0.10.0 — Performance & Validation · planned
 - Reproducible 1, 5 and 10 million-event campaigns with explicit resource policy.
 - Corpus of positive/negative scenarios, rule metrics and external parser comparison.

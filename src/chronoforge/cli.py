@@ -29,6 +29,9 @@ def main(argv=None):
     def scope(p):
         for name in ("host","kind","user","provider","ip","start","end","q","uid","group","alert_id"):
             p.add_argument("--"+name.replace("_","-"))
+    u=sub.add_parser("observations",help="query preserved undated UDM observations outside the timeline")
+    u.add_argument("directory");u.add_argument("--limit",type=int,default=100);u.add_argument("--offset",type=int,default=0)
+    for key in ("log_type","method","code","action_class","ip","role","uid"):u.add_argument("--"+key.replace("_","-"))
     q=sub.add_parser("query",help="query a sealed SQLite case")
     q.add_argument("directory");scope(q);q.add_argument("--limit",type=int,default=100);q.add_argument("--offset",type=int,default=0)
     x=sub.add_parser("export",help="stream selected events as JSONL")
@@ -96,7 +99,7 @@ def main(argv=None):
                             strict_json(opts.mapping.read_text(encoding="utf-8")) if opts.mapping else None,
                             strict_json(opts.clock_corrections.read_text(encoding="utf-8")) if opts.clock_corrections else None,
                             opts.window_seconds, opts.max_records, strict_json(opts.source_config.read_text(encoding="utf-8")) if opts.source_config else None, opts.resume, compact=opts.compact)
-            print(json.dumps({k: summary[k] for k in ("case_id", "status", "event_count", "rejection_count",
+            print(json.dumps({k: summary[k] for k in ("case_id", "status", "event_count", "undated_observation_count", "rejection_count",
                                                      "skipped_count", "source_count", "correlation_count")}, indent=2))
             print(f"Case bundle: {opts.output}")
             return 2 if summary["status"] != "complete" else 0
@@ -105,6 +108,11 @@ def main(argv=None):
             summary=import_artifacthog(opts.directory,opts.output,opts.case_id,opts.max_records,opts.resume)
             print(json.dumps({k:summary[k] for k in ("case_id","status","event_count","rejection_count","upstream_derivative")},indent=2))
             return 2 if summary["status"]!="complete" else 0
+        if opts.command=="observations":
+            from .investigation import CaseView
+            from .udm_search import query
+            with CaseView(opts.directory).open() as db:result=query(db,{k:getattr(opts,k) for k in ("log_type","method","code","action_class","ip","role","uid") if getattr(opts,k)},opts.limit,opts.offset)
+            print(json.dumps(result,indent=2));return 0
         if opts.command in {"query","export"}:
             from .storage import query_events,iter_events
             from .investigation import CaseView,validate_scope

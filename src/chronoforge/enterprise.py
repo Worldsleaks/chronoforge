@@ -154,6 +154,9 @@ def transform(adapter,row):
                  "principal_id":get(row,"initiatedBy.user.id","initiatedBy.app.servicePrincipalId"),"record_id":get(row,"id"),"correlation_id":get(row,"correlationId"),
                  "tenant_id":get(row,"tenantId")},user=get(row,"initiatedBy.user.userPrincipalName","initiatedBy.app.displayName"),source_ip=get(row,"initiatedBy.user.ipAddress"))
     if adapter=="chronicle-udm":
+        if any(isinstance(k,str) and k.startswith("udm.") for k in row):
+            from .udm_search import transform as transform_search
+            return transform_search(row)
         # Explicit JSON/JSONL UDM record; accept protobuf JSON camelCase or snake_case.
         ts=stamp(get(row,"metadata.event_timestamp","metadata.eventTimestamp"))
         action=scalar(require(row,"metadata.event_type","metadata.eventType"))

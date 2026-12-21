@@ -8,7 +8,7 @@
 
 ChronoForge brings heterogeneous forensic evidence into a single, indexed UTC timeline. Use it entirely from the command line, open a portable HTML preview, or launch a local interactive investigation workspace. ChronoForge itself performs no cloud API calls, telemetry or external uploads; optional MCP model clients may process authorized tool results.
 
-**Current version: 0.9.2 · Defender Evidence Hardening** · Python 3.10+ · MIT · local/offline
+**Current version: 0.9.3 · Chronicle Search Evidence Fidelity** · Python 3.10+ · MIT · local/offline
 
 > Analyst tooling for authorized investigations, not certified forensic acquisition software. Shared identifiers and artifact timestamps are investigative observations, not proof of compromise, attribution or causation.
 
@@ -37,7 +37,7 @@ All advanced outputs are bounded and evidence-linked, not automated compromise j
 
 ## 🏢 Enterprise Evidence
 
-18 explicit offline export adapters include Defender XDR, Entra ID, Google SecOps UDM, ArcSight CEF, Splunk, Elastic ECS, FortiGate, web/WAF JSON, AWS CloudTrail, Azure Activity, GCP Audit/HTTP, Linux auditd and Kubernetes audit. Device timeline CSV exports now retain source alert markers, malware detections and linked evidence metadata. Version 0.9.2 adds exact alert-ID lookup, separate temporal context, conservative initiating-process candidates and an optional compact indexed bundle. See the [adapter guide and limitations](docs/ENTERPRISE_EVIDENCE.md).
+18 explicit offline export adapters include Defender XDR, Entra ID, Google SecOps UDM, ArcSight CEF, Splunk, Elastic ECS, FortiGate, web/WAF JSON, AWS CloudTrail, Azure Activity, GCP Audit/HTTP, Linux auditd and Kubernetes audit. Device timeline CSV exports now retain source alert markers, malware detections and linked evidence metadata. Version 0.9.2 adds exact alert-ID lookup, separate temporal context, conservative initiating-process candidates and an optional compact indexed bundle. Version 0.9.3 preserves flattened Chronicle search CSV rows without timestamps in a separate indexed observation view, with exact IP-role, HTTP and action filtering. See the [adapter guide and limitations](docs/ENTERPRISE_EVIDENCE.md).
 
 ```bash
 chronoforge build examples/enterprise --source-config examples/enterprise-sources.json -o enterprise-case

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.3 — Chronicle Search Evidence Fidelity
+- Explicit flattened `udm.*` search CSV profile within the Chronicle UDM adapter.
+- Preserve missing-time rows in a separate integrity-sealed observation index; never infer event time from export range or row order.
+- Exact role-specific IP token lookup, HTTP method/status and recorded action-class filters; repeated actions are deduplicated and failure is distinct from blocking.
+- Indexed workspace, offline bounded preview, authenticated local API and CLI include undated evidence counts, original records and source locators.
+- CSV reconciliation covers both timed events and undated records; review-required status explicitly signals missing chronology.
+- Fictional mixed-time corpus and regression tests; nested UDM JSON behavior unchanged.
+
 ## 0.9.2 — Defender Evidence Hardening
 - Optional compact indexed layout omits redundant timeline CSV/JSONL while retaining complete raw and normalized records and manifest verification; legacy/full bundles remain readable.
 - Indexed exact single-token MDE alert identifiers and device/source-scoped link context. Alert markers without IDs expose nearby observations only, never inferred membership.

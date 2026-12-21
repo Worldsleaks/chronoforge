@@ -3,13 +3,14 @@
 Usage: python validation/reconcile_csv.py CASE CSV --logical-path input1/export.csv
 The case and CSV are explicitly authorized local files, never uploaded.
 """
-import argparse,csv,json
+import argparse,csv,json,heapq
 from itertools import zip_longest
 from pathlib import Path
 from chronoforge.adapters import MAX_LINE
 from chronoforge.investigation import CaseView
 from chronoforge.pipeline import sha256
 from chronoforge.enterprise import ADAPTERS
+from chronoforge.udm_search import exists
 
 def reconcile(case,source,logical_path):
     source=Path(source);view=CaseView(case)
@@ -24,11 +25,14 @@ def reconcile(case,source,logical_path):
     try:
         with view.open() as db,source.open(encoding="utf-8-sig",newline="") as f:
             reader=csv.DictReader(f,strict=True)
-            def selected():
-                for (p,) in db.execute("SELECT payload FROM events ORDER BY rowid"):
+            def selected(table):
+                for (p,) in db.execute("SELECT payload FROM "+table+" ORDER BY rowid"):
                     e=json.loads(p)
                     if e["provenance"]["path"]==logical_path:yield e
-            for i,(raw,e) in enumerate(zip_longest(reader,selected()),1):
+            streams=[selected("events")]
+            if exists(db):streams.append(selected("udm_undated"))
+            merged=heapq.merge(*streams,key=lambda e:int(e["provenance"]["locator"].split(";")[0].split(":")[1]))
+            for i,(raw,e) in enumerate(zip_longest(reader,merged),1):
                 count=i
                 if raw is None or e is None:raise ValueError("CSV and accepted event counts differ")
                 original=e["raw"]["_enterprise_original"] if item["adapter"] in ADAPTERS else e["raw"]

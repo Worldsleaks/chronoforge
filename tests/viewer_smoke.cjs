@@ -34,6 +34,34 @@ async function main(){
       await page.getByRole("heading",{name:"Temporal context only (0)"}).waitFor();
     }finally{mde.kill()}
   }
+  const udmDir=process.argv[4]&&path.resolve(process.argv[4]);
+  if(udmDir){
+    await page.goto(pathToFileURL(path.join(udmDir,"report.html")).href);
+    await page.getByRole("button",{name:"Inspect observations"}).click();
+    await page.getByText("Portable preview: 4 of 4 observations embedded.",{exact:false}).waitFor();
+    check(await page.locator("tbody tr").count()===4,"offline undated preview must contain four observations");
+    const udm=spawn("chronoforge",["serve",udmDir],{stdio:["ignore","pipe","pipe"]});
+    try{
+      const url=await new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>reject(Error("UDM workspace startup timed out")),10000);let buffer="";
+        udm.stdout.on("data",chunk=>{buffer+=chunk;const m=buffer.match(/http:\/\/127\.0\.0\.1:\d+\/#[A-Za-z0-9_-]+/);if(m){clearTimeout(timer);resolve(m[0])}});
+        udm.once("exit",code=>{clearTimeout(timer);reject(Error("UDM workspace exited "+code))});
+      });
+      await page.goto(url);
+      await page.getByRole("button",{name:"Inspect observations"}).click();
+      await page.getByLabel("Action class",{exact:true}).selectOption("block");
+      await page.getByRole("button",{name:"Apply",exact:true}).click();
+      await page.getByText("1–1 of 1",{exact:true}).waitFor();
+      check(await page.locator("tbody tr").count()===1,"block filter must return exactly one observation");
+      await page.locator("tbody button").first().click();
+      await page.getByRole("heading",{name:"Source evidence"}).waitFor();
+      await page.getByText("Untrusted source data · original values and provenance").waitFor();
+      await page.screenshot({path:"viewer-undated.png",fullPage:true});
+      await page.getByRole("button",{name:/^Timeline/}).click();
+      await page.locator("tbody tr").first().waitFor();
+      check(await page.locator("tbody tr").count()===1,"undated records must not leak into timeline");
+    }finally{udm.kill()}
+  }
   await page.goto(pathToFileURL(path.join(caseDir,"report.html")).href);
   await page.getByRole("heading",{name:"Investigation overview"}).waitFor();
   await page.screenshot({path:"viewer-desktop.png"});

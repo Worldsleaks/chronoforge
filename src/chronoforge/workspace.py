@@ -70,7 +70,7 @@ def make_server(case,port=0,token=None,compare_case=None,custody_ledger=None,tru
     token=token or secrets.token_urlsafe(32)
     summary={**primary.summary,"comparison_available":second is not None,"custody_available":custody_ledger is not None}
     template=files("chronoforge").joinpath("viewer.html").read_text(encoding="utf-8")
-    initial=canonical_json({"summary":{},"events":[],"correlations":[],"process_links":[],"rejected":[],"indexed":True}).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
+    initial=canonical_json({"summary":{},"events":[],"correlations":[],"process_links":[],"rejected":[],"undated":[],"indexed":True}).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
     page=template.replace("/*__CASE_JSON__*/",initial).encode()
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
@@ -122,6 +122,9 @@ def make_server(case,port=0,token=None,compare_case=None,custody_ledger=None,tru
                 result=None
                 with primary.open() as db:
                     if parts.path=="/api/events":result=query_events(db,validate_scope(params),limit,offset)
+                    if parts.path=="/api/observations":
+                        from .udm_search import query
+                        result=query(db,params,limit,offset)
                     tables={"/api/groups":("groups","ts,uid"),"/api/links":("links","uid"),"/api/rejected":("rejects","id")}
                     if parts.path in tables:
                         table,order=tables[parts.path]

@@ -108,6 +108,8 @@ class CaseView:
     def info(self):
         return {"case_id":self.summary["case_id"],"manifest_sha256":self.manifest_sha256,
                 "event_count":self.summary["event_count"],"status":self.summary["status"],
+                "undated_observation_count":self.summary.get("undated_observation_count",0),
+                "accepted_record_count":self.summary.get("accepted_record_count",self.summary["event_count"]),
                 "rejection_count":self.summary["rejection_count"],"skipped_count":self.summary["skipped_count"],
                 "source_count":self.summary["source_count"]}
 

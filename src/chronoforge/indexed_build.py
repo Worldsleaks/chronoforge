@@ -9,6 +9,7 @@ from .normalize import normalize,canonical_json
 from .artifact_adapters import records
 from .storage import connect,SCHEMA,insert_event,derive,iter_events,payloads,ns_interval
 from .mde_context import enrich
+from . import udm_search
 from .pipeline import sha256,dump,jsonl,spreadsheet_safe,COMPACT_OUTPUTS
 
 OUTPUTS={"timeline.jsonl","timeline.csv","correlations.jsonl","process_links.jsonl","rejected.jsonl","summary.json","report.html","case.sqlite3"}
@@ -36,7 +37,7 @@ def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,correctio
     published=False
     try:
         if fresh:
-            db.executescript(SCHEMA)
+            db.executescript(SCHEMA+udm_search.SCHEMA)
             with db:db.execute("INSERT INTO meta VALUES('contract',?)",(canonical_json(contract),))
         else:
             previous=db.execute("SELECT value FROM meta WHERE key='contract'").fetchone()
@@ -46,7 +47,7 @@ def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,correctio
             if db.execute("SELECT 1 FROM sources WHERE path=?",(label,)).fetchone():
                 continue
             config=source_config.get(label,{})
-            source={**source,"accepted":0,"rejected":0,"status":"complete"}
+            source={**source,"accepted":0,"timed":0,"undated":0,"rejected":0,"status":"complete"}
             start_count=count
             with db:
                 def reject(locator,scope,reason):
@@ -58,8 +59,12 @@ def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,correctio
                         if count>max_records:raise RuntimeError(f"record limit {max_records} exceeded")
                         try:
                             if error:raise ValueError(error)
-                            e=normalize(record,source,locator,config.get("timezone",tz_name),{**mapping,**config.get("mapping",{})},config.get("clock_offset",corrections.get(label,0)))
-                            enrich(e,config.get("timezone",tz_name));insert_event(db,e);source["accepted"]+=1
+                            if udm_search.is_undated(record,adapter):
+                                udm_search.insert(db,udm_search.undated(record,source,locator));source["undated"]+=1
+                            else:
+                                e=normalize(record,source,locator,config.get("timezone",tz_name),{**mapping,**config.get("mapping",{})},config.get("clock_offset",corrections.get(label,0)))
+                                enrich(e,config.get("timezone",tz_name));insert_event(db,e);source["timed"]+=1
+                            source["accepted"]+=1
                         except (ValueError,TypeError,OverflowError) as exc:reject(locator,"record",exc)
                 except (ValueError,UnicodeError,OSError,csv.Error,ET.ParseError) as exc:
                     source["status"]="incomplete";reject(None,"file",exc)
@@ -73,15 +78,15 @@ def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,correctio
         def n(table):return db.execute("SELECT count(*) FROM "+table).fetchone()[0]
         def distribution(column):
             return dict(db.execute(f"SELECT {column},count(*) n FROM events WHERE {column} IS NOT NULL GROUP BY {column} ORDER BY n DESC,{column} LIMIT 100"))
-        count_events=n("events")
+        count_events=n("events");undated_stats=udm_search.stats(db)
         first,last=db.execute("SELECT min(ts),max(ts) FROM events").fetchone()
         basis=Counter();semantics=Counter();bins=[0]*36
         span=max(1,ns_interval(first,last)+1) if first else 1
         for (payload,) in db.execute("SELECT payload FROM events"):
             e=json.loads(payload);basis[e["time_basis"]]+=1;semantics[e["time_semantics"]]+=1
             i=min(35,max(0,ns_interval(first,e["timestamp_precise_utc"])*36//span));bins[i]+=1
-        summary={"schema_version":"1.1","case_id":case_id,"tool_version":__version__,"status":"review_required" if n("rejects") or skipped else "complete",
-                 "event_count":count_events,"rejection_count":n("rejects"),"skipped_count":len(skipped),"source_count":len(sources),
+        summary={"schema_version":"1.1","case_id":case_id,"tool_version":__version__,"status":"review_required" if n("rejects") or skipped or undated_stats["count"] else "complete",
+                 "event_count":count_events,"undated_observation_count":undated_stats["count"],"accepted_record_count":count_events+undated_stats["count"],"undated_summary":undated_stats,"rejection_count":n("rejects"),"skipped_count":len(skipped),"source_count":len(sources),
                  "correlation_count":n("groups"),"process_link_count":n("links"),"derivation":derivation,"layout":"compact-indexed" if compact else "full","first_utc":first,"last_utc":last,
                  "activity_bins":bins,"hosts":distribution("host"),"event_types":distribution("kind"),"distribution_limit":100,"time_basis":dict(basis),"time_semantics":dict(semantics),
                  "sources":sources,"skipped":skipped,"settings":{"timezone":tz_name,"syslog_year":year,"field_mapping":mapping,"clock_corrections_seconds":corrections,"source_config":source_config,"window_seconds":window},
@@ -97,8 +102,8 @@ def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,correctio
                     flat={key:e.get(key) for key in columns}
                     flat.update(source_path=e["provenance"]["path"],source_sha256=e["provenance"]["sha256"],source_locator=e["provenance"]["locator"])
                     writer.writerow({k:spreadsheet_safe(canonical_json(v) if isinstance(v,list) else v) for k,v in flat.items()})
-        preview={"summary":summary,"events":bounded(iter_events(db)),"correlations":bounded(payloads(db.execute("SELECT payload FROM groups ORDER BY ts,uid"))),"process_links":bounded(payloads(db.execute("SELECT payload FROM links ORDER BY uid"))),"rejected":bounded(payloads(db.execute("SELECT payload FROM rejects ORDER BY id")))}
-        summary["preview"]={k:len(preview[k]) for k in ("events","correlations","process_links","rejected")}
+        preview={"summary":summary,"events":bounded(iter_events(db)),"undated":bounded(payloads(db.execute("SELECT payload FROM udm_undated ORDER BY rowid")),limit=500,byte_limit=3*1024*1024),"correlations":bounded(payloads(db.execute("SELECT payload FROM groups ORDER BY ts,uid"))),"process_links":bounded(payloads(db.execute("SELECT payload FROM links ORDER BY uid"))),"rejected":bounded(payloads(db.execute("SELECT payload FROM rejects ORDER BY id")))}
+        summary["preview"]={k:len(preview[k]) for k in ("events","undated","correlations","process_links","rejected")}
         dump(stage/"summary.json",summary)
         payload=canonical_json(preview).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
         template=files("chronoforge").joinpath("viewer.html").read_text(encoding="utf-8")

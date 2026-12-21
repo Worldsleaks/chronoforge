@@ -1,0 +1,6 @@
+udm.metadata.log_type,udm.metadata.event_timestamp,udm.metadata.event_type,udm.metadata.id,udm.metadata.product_name,udm.principal.ip,udm.src.asset.ip,udm.target.ip,udm.security_result.action,udm.network.http.method,udm.network.http.response_code,udm.target.url
+SYNTHETIC_PROXY,,,,Example Proxy,"192.0.2.1, 2001:db8::1",198.51.100.10,203.0.113.1,"BLOCK, BLOCK",GET,403,https://example.test/blocked
+SYNTHETIC_PROXY,2026-01-02T10:00:00.123456789Z,NETWORK_HTTP,synthetic-id,Example Proxy,192.0.2.2,198.51.100.10,203.0.113.1,ALLOW,POST,200,https://example.test/ok
+SYNTHETIC_PROXY,,,,Example Proxy,192.0.2.1,198.51.100.10,203.0.113.2,FAIL,GET,500,https://example.test/error
+SYNTHETIC_WAF,,,,Example WAF,198.51.100.10,192.0.2.1,203.0.113.2,"ALLOW, BLOCK",POST,,https://example.test/mixed
+SYNTHETIC_WAF,,,,Example WAF,192.0.2.3,,,,GET,invalid,https://example.test/unknown

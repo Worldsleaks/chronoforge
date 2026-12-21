@@ -164,3 +164,24 @@ never include real exports in public test fixtures.
 - [Azure Activity Log schema](https://learn.microsoft.com/en-us/azure/azure-monitor/platform/activity-log-schema)
 - [Google Cloud audit logs](https://docs.cloud.google.com/logging/docs/audit)
 - [Kubernetes audit types](https://kubernetes.io/docs/reference/config-api/apiserver-audit.v1/)
+
+
+## Chronicle search CSV (0.9.3)
+
+The `chronicle-udm` adapter accepts the explicit flattened search CSV projection with `udm.metadata.log_type` and UDM identity or event columns. Select it in source configuration; do not treat an arbitrary CSV as UDM.
+
+For forensic chronology, export `udm.metadata.event_timestamp` (with an offset or explicit timezone policy), `udm.metadata.event_type` and `udm.metadata.id` alongside the desired UDM fields. A missing timestamp is not an import error: the observation is preserved separately in the sealed SQLite case, cited by a `CFO:` identifier with source digest and CSV record/line locator. Invalid nonempty timestamps are rejected. The build returns exit code 2 and `review_required` when chronology is incomplete. `event_count` counts only timed events; `undated_observation_count` and `accepted_record_count` expose the remaining coverage. The offline report embeds a bounded preview.
+
+```bash
+chronoforge build examples/udm-search/search.csv --source-config examples/udm-search-sources.json --compact -o udm-case
+# Expected exit status: 2, because the fictional fixture includes missing timestamps.
+chronoforge verify udm-case
+chronoforge observations udm-case --action-class block --code 403
+chronoforge observations udm-case --ip 192.0.2.1 --role principal
+chronoforge serve udm-case
+python validation/reconcile_csv.py udm-case examples/udm-search/search.csv --logical-path input1/search.csv
+```
+
+The workspace's **Undated observations** view uses local indexed pagination. The observations command and token-protected GET /api/observations filter by log type, HTTP method/status, action class and exact IP in a specified UDM role (default principal), or observation UID. No source IP is asserted to be the original client behind a proxy. Comma-separated IP tokens are independently validated; invalid token counts and raw fields are retained. The action classes distinguish allow, block, failure, mixed, unknown and other; repeating a reported action does not increase the row count. HTTP status is not a compromise verdict, a vendor action is not equivalent to a unique request, and source rows are not deduplicated across products.
+
+Untimed observations are excluded from timeline exports, graphs, temporal correlation, event-only notes and ATT&CK mapping; a re-export with actual timestamps is necessary for temporal analysis. Source rows, including undated rows, can be reconciled exactly with the local CSV. Never upload production evidence, original exports or private cases to a public repository.
