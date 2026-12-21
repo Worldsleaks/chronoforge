@@ -1,5 +1,6 @@
 import importlib.util,json,sqlite3,tempfile,threading,unittest,urllib.request
 from pathlib import Path
+from contextlib import closing
 from chronoforge.pipeline import build,verify
 from chronoforge.investigation import CaseView
 from chronoforge import custody
@@ -44,10 +45,11 @@ class CustodyTests(unittest.TestCase):
     def test_reject_tampering_truncation_wrong_key(self):
         self.append();self.append(1);custody.checkpoint(self.case,self.ledger,self.cp,self.keys[0],self.pub)
         with self.assertRaises(ValueError):custody.verify(self.case,self.ledger,[self.pub[0]])
-        with sqlite3.connect(self.ledger) as db:db.execute("DELETE FROM ledger WHERE seq=2")
+        with closing(sqlite3.connect(self.ledger)) as db, db:
+            db.execute("DELETE FROM ledger WHERE seq=2")
         self.assertEqual(custody.verify(self.case,self.ledger,self.pub)["verification"]["unanchored_suffix_entries"],1)
         with self.assertRaises(ValueError):custody.verify(self.case,self.ledger,self.pub,self.cp)
-        with sqlite3.connect(self.ledger) as db:
+        with closing(sqlite3.connect(self.ledger)) as db, db:
             x=json.loads(db.execute("SELECT payload FROM ledger WHERE seq=1").fetchone()[0]);x["body"]["note"]="changed"
             db.execute("UPDATE ledger SET payload=? WHERE seq=1",(json.dumps(x),))
         with self.assertRaises(ValueError):custody.verify(self.case,self.ledger,self.pub)
