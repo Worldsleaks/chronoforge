@@ -22,6 +22,7 @@ details.link-entry{padding:12px 14px;overflow-wrap:anywhere;border-bottom:1px so
 <button data-view="compare"><span class="ico" aria-hidden="true">⇄</span>Case comparison</button>
 <button data-view="ai"><span class="ico" aria-hidden="true">◎</span>AI evidence review</button>
 <button data-view="review"><span class="ico" aria-hidden="true">✓</span>Investigation review</button>
+<button data-view="custody"><span class="ico" aria-hidden="true">▣</span>Cases &amp; custody</button>
 <button data-view="sources"><span class="ico" aria-hidden="true">▤</span>Evidence sources <span class="count" id="nav-sources"></span></button>
 <button data-view="rejected"><span class="ico" aria-hidden="true">!</span>Import review <span class="count" id="nav-rejected"></span></button>
 <button data-view="notes"><span class="ico" aria-hidden="true">☆</span>Analyst notes</button>
@@ -36,7 +37,7 @@ const E=(tag,cls="",value)=>{const n=document.createElement(tag);if(cls)n.classN
 const fmt=v=>v===null||v===undefined||v===""?"—":Array.isArray(v)?v.join(", "):typeof v==="object"?JSON.stringify(v):String(v);
 const time=v=>v?String(v).replace("T"," ").replace("Z","Z"):"—";
 const btn=(text,action,cls="secondary")=>{const b=E("button",cls,text);b.type="button";b.addEventListener("click",action);return b};
-const titles={ai:["AI evidence review","Generate structured proposals, validate exact predicates and discover additional observations locally."],graph:["Evidence graph","Inspect recorded entities, role-linked edges and corroborated remote-access candidates."],advanced:["Advanced investigation","Multi-host leads, candidate sequences and evidence-linked ATT&CK mapping."],compare:["Case comparison","Compare independently verified cases and normalized observations."],review:["Investigation review","Save scopes and record human hypotheses with exact evidence."],overview:["Investigation overview","Case coverage, activity and distribution across evidence sources."],timeline:["Forensic timeline","Search normalized records, inspect provenance and annotate evidence."],correlation:["Correlation leads","Shared identifiers in a time window are investigative leads, not proof of compromise."],process:["Process lineage","GUID-based parent references with explicit ambiguity."],sources:["Evidence sources","Original input digests, adapters and recorded coverage."],rejected:["Import review","Inspect unresolved or rejected records and unsupported sources."],notes:["Analyst notes","Bookmarks and notes are stored outside the integrity-sealed case."]};
+const titles={custody:["Case management","Authorized case identities and independently verifiable signed review statements."],ai:["AI evidence review","Generate structured proposals, validate exact predicates and discover additional observations locally."],graph:["Evidence graph","Inspect recorded entities, role-linked edges and corroborated remote-access candidates."],advanced:["Advanced investigation","Multi-host leads, candidate sequences and evidence-linked ATT&CK mapping."],compare:["Case comparison","Compare independently verified cases and normalized observations."],review:["Investigation review","Save scopes and record human hypotheses with exact evidence."],overview:["Investigation overview","Case coverage, activity and distribution across evidence sources."],timeline:["Forensic timeline","Search normalized records, inspect provenance and annotate evidence."],correlation:["Correlation leads","Shared identifiers in a time window are investigative leads, not proof of compromise."],process:["Process lineage","GUID-based parent references with explicit ambiguity."],sources:["Evidence sources","Original input digests, adapters and recorded coverage."],rejected:["Import review","Inspect unresolved or rejected records and unsupported sources."],notes:["Analyst notes","Bookmarks and notes are stored outside the integrity-sealed case."]};
 let view="overview",state={q:"",host:"",kind:"",ip:"",start:"",end:"",uid:"",group:""},offset=0,limit=50,selected=null,tab="fields",noteList=[],reqid=0,auxOffset=0;
 async function api(path,params={},body){const u=new URL(path,location.origin);for(const [k,v]of Object.entries(params))if(v!==""&&v!==undefined)u.searchParams.set(k,v);
 const headers={"X-ChronoForge-Token":token};if(body!==undefined)headers["Content-Type"]="application/json";
@@ -233,7 +234,23 @@ async function aiReview(){
  }catch(e){if(seq===reqid)body.replaceChildren(E("div","notice",e.message))}
 }
 
-function render(){$("content").replaceChildren();if(view==="overview")overview();else if(view==="timeline")timeline();else if(view==="sources")sources();else if(view==="notes")notes();else if(view==="advanced"||view==="compare")advanced(view);else if(view==="review")review();else if(view==="graph")graphView();else if(view==="ai")aiReview();else aux(view)}
+async function custodyView(){
+ const root=$("content");if(!indexed){root.append(E("div","notice","Verified case catalog and signed review ledger require the indexed workspace."));return}
+ const p=panel("Authorized case catalog"),ledger=panel("Signed analyst statements"),status=E("div");ledger.append(status);root.append(p,ledger);
+ try{const d=await api("/api/case-catalog");if(view!=="custody")return;
+ p.append(table(["Case ID","Manifest SHA-256","Events","Import status"],d.cases.map(x=>[x.case_id,x.manifest_sha256,x.event_count,x.status])),E("p","hint","Only cases explicitly selected at workspace startup are listed."));
+ if(!S.custody_available){status.append(E("p","notice","To inspect a signed ledger, launch chronoforge serve CASE --custody-ledger LEDGER --trusted-key PUBLIC.pem, optionally with --checkpoint CHECKPOINT.json. Private signing keys are never accepted by this UI."));return}
+ let offset=0;
+ const load=async()=>{status.replaceChildren(E("p","hint","Verifying signatures and case binding…"));try{
+   const x=await api("/api/custody",{limit:30,offset});if(view!=="custody")return;const v=x.verification,m=E("div","metrics");
+   m.append(metric("Verified statements",v.entry_count,"Ed25519 + chain"),metric("Anchored prefix",v.anchored_prefix_entries,"External checkpoint"),metric("Unanchored suffix",v.unanchored_suffix_entries,"May be rolled back"),metric("Signing keys",v.signer_key_ids.length,"Externally supplied trust"));status.replaceChildren(m,E("p","notice",v.notice),E("p","mono","Head: "+v.head_hash));
+   for(const e of x.entries){const b=e.body, children=[E("p","hint",b.created_utc+" · "+b.analyst+" (claimed name)"),E("p","mono",b.signer_key_id),E("p","",b.note)];for(const c of b.citations)children.push(btn(c.slice(0,19)+"…",()=>pivot("uid",c.slice(3)),"linkbutton mono"));status.append(candidate("#"+b.sequence+" · "+b.action,"Valid signature against a configured key; statement content is not independently established.",children))}
+   const prev=btn("Previous statements",()=>{offset=Math.max(0,offset-30);load()}),next=btn("Next statements",()=>{offset+=30;load()});prev.disabled=offset===0;next.disabled=offset+30>=x.total;status.append(prev,next);
+ }catch(e){status.replaceChildren(E("div","notice",e.message))}};load();
+ }catch(e){status.replaceChildren(E("div","notice",e.message))}
+}
+
+function render(){$("content").replaceChildren();if(view==="overview")overview();else if(view==="timeline")timeline();else if(view==="sources")sources();else if(view==="notes")notes();else if(view==="advanced"||view==="compare")advanced(view);else if(view==="review")review();else if(view==="graph")graphView();else if(view==="ai")aiReview();else if(view==="custody")custodyView();else aux(view)}
 async function start(){
     if(indexed){try{S=await api("/api/summary")}catch(e){$("page-title").textContent="Workspace access required";$("content").append(E("div","notice","Open the tokenized local URL printed by chronoforge serve. "+e.message));return}}
 $("case-name").textContent=S.case_id;$("mode-label").textContent=indexed?"Indexed local workspace":"Portable offline preview";

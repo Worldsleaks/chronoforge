@@ -86,3 +86,7 @@ Local suites: 51 tests at 0.5.1, 54 at 0.6.0 and 59 at 0.7.0. The 17-source fict
 ## 0.8.0 AI Investigation
 
 63 tests passed locally, including three additional MCP tools over a real stdio client, negative tests for reversed sequence order, missing citations, scope truncation, field contradictions, hidden identifier guesses, and reviewer API authorization. Proposals are deterministic, typed and citation-based; this does not measure language model accuracy or vendor-specific client compatibility.
+
+## 0.9.0 Forensic Case Management
+
+67 tests passed locally, including two separate Ed25519 signing keys, case binding, exact signed references, changed statement detection, rollback detection with an external checkpoint, unanchored suffix disclosure, package signature re-verification, and refusal to write inside the sealed case. The signed journal is not a trusted acquisition or legal custody authority.

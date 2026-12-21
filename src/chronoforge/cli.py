@@ -33,7 +33,7 @@ def main(argv=None):
     x=sub.add_parser("export",help="stream selected events as JSONL")
     x.add_argument("directory");x.add_argument("-o","--output",type=Path,required=True);scope(x)
     w=sub.add_parser("serve",help="open loopback indexed investigation workspace")
-    w.add_argument("directory");w.add_argument("--port",type=int,default=0);w.add_argument("--compare-case",help="explicitly authorize a second sealed case")
+    w.add_argument("directory");w.add_argument("--port",type=int,default=0);w.add_argument("--compare-case",help="explicitly authorize a second sealed case");w.add_argument("--custody-ledger",help="authorize a signed ledger for read-only inspection");w.add_argument("--trusted-key",action="append",default=[]);w.add_argument("--checkpoint")
     a=sub.add_parser("annotate",help="save a sidecar note/bookmark without modifying evidence")
     a.add_argument("directory");a.add_argument("uid");a.add_argument("--note",default="");a.add_argument("--bookmark",action="store_true")
     ai=sub.add_parser("ai-export",help="make bounded privacy-minimized AI-ready evidence package")
@@ -64,6 +64,19 @@ def main(argv=None):
     vc.add_argument("directory");vc.add_argument("claim",type=Path);scope(vc);vc.add_argument("--max-events",type=int,default=50000)
     re=sub.add_parser("related-evidence",help="retrieve bounded additional observations for an exact citation")
     re.add_argument("directory");re.add_argument("citation");re.add_argument("--before-seconds",type=int,default=300);re.add_argument("--after-seconds",type=int,default=300);re.add_argument("--limit",type=int,default=30)
+    cat=sub.add_parser("catalog",help="verify and catalog explicitly selected cases");cat.add_argument("directories",nargs="+")
+    def custody_common(p):
+        p.add_argument("directory");p.add_argument("ledger");p.add_argument("--trusted-key",action="append",required=True)
+    ca=sub.add_parser("custody-append",help="sign and append a manifest-bound analyst statement")
+    custody_common(ca);ca.add_argument("--key",required=True);ca.add_argument("--analyst",required=True);ca.add_argument("--action",required=True);ca.add_argument("--note",default="");ca.add_argument("--citation",action="append",default=[])
+    cv=sub.add_parser("custody-verify",help="verify ledger signatures/hash chain against trusted public keys")
+    custody_common(cv);cv.add_argument("--checkpoint");cv.add_argument("--require-current-checkpoint",action="store_true")
+    cc=sub.add_parser("custody-checkpoint",help="sign a separate ledger head checkpoint")
+    custody_common(cc);cc.add_argument("--key",required=True);cc.add_argument("-o","--output",required=True)
+    cp=sub.add_parser("custody-package",help="make a separately manifested signed review derivative")
+    custody_common(cp);cp.add_argument("--checkpoint");cp.add_argument("-o","--output",required=True)
+    cvr=sub.add_parser("custody-verify-package",help="verify signed review package against original case and trusted public keys")
+    cvr.add_argument("directory");cvr.add_argument("package");cvr.add_argument("--trusted-key",action="append",required=True);cvr.add_argument("--require-current-checkpoint",action="store_true");cvr.add_argument("--checkpoint",help="independently retained external checkpoint")
     vd=sub.add_parser("verify-derivative",help="verify report outputs against their separate manifest");vd.add_argument("directory")
     mp=sub.add_parser("mcp",help="local read-only MCP stdio server with explicitly selected cases")
     mp.add_argument("directory");mp.add_argument("--additional-case",action="append",default=[])
@@ -112,7 +125,7 @@ def main(argv=None):
             return 0
         if opts.command=="serve":
             from .workspace import serve
-            serve(opts.directory,opts.port,opts.compare_case);return 0
+            serve(opts.directory,opts.port,opts.compare_case,opts.custody_ledger,opts.trusted_key,opts.checkpoint);return 0
         if opts.command=="annotate":
             from .workspace import annotate
             annotate(opts.directory,opts.uid,opts.note,opts.bookmark);return 0
@@ -162,6 +175,15 @@ def main(argv=None):
                     result=validate_claim(opts.directory,strict_json(opts.claim.read_text(encoding="utf-8")),opts.max_events,params)
             print(json.dumps(result,indent=2))
             return 2 if opts.command=="validate-claim" and result["status"]!="consistent_with_predicate" else 0
+        if opts.command=="catalog" or opts.command.startswith("custody-"):
+            from . import custody
+            if opts.command=="catalog":result=custody.catalog(opts.directories)
+            elif opts.command=="custody-append":result=custody.append(opts.directory,opts.ledger,opts.key,opts.trusted_key,opts.analyst,opts.action,opts.note,opts.citation)
+            elif opts.command=="custody-verify":result=custody.verify(opts.directory,opts.ledger,opts.trusted_key,opts.checkpoint,opts.require_current_checkpoint)
+            elif opts.command=="custody-checkpoint":result=custody.checkpoint(opts.directory,opts.ledger,opts.output,opts.key,opts.trusted_key)
+            elif opts.command=="custody-package":result=custody.package(opts.directory,opts.ledger,opts.output,opts.trusted_key,opts.checkpoint)
+            else:result=custody.verify_package(opts.directory,opts.package,opts.trusted_key,opts.require_current_checkpoint,opts.checkpoint)
+            print(json.dumps(result,indent=2));return 0
         if opts.command=="verify-derivative":
             from .reports import verify_derivative
             problems=verify_derivative(opts.directory)

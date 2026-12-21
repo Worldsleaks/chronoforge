@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0 — Forensic Case Management
+- Explicit verified case catalog and read-only indexed cases/custody view.
+- Case-manifest-bound multi-signer Ed25519 statement journal with ordered digest links and exact evidence citations. Signing keys remain local and public trust is explicitly specified.
+- Independently retained signed head checkpoints, verification of anchored prefixes and explicit unanchored suffix counts.
+- Portable signed review package with separate derivative hash manifest and independent signature/checkpoint verification against the original case.
+- Adversarial signature, wrong key, truncation, invalid citation and sealed-case immutability tests; synthetic signed browser fixture.
+- No certified custody, trusted time, access-control service or automatic unsigned-to-signed migration claimed.
+
 ## 0.8.0 — AI Investigation
 - Deterministic structured hypothesis proposals derived from exact candidate graph/sequence citations.
 - Strict event-field, temporal sequence and corroborated remote-access predicates; explicit consistent/inconsistent/inconclusive assessment, not an attack verdict.

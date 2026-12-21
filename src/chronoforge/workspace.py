@@ -36,7 +36,7 @@ def notes(case):
     try:return [{"uid":uid,"note":note,"bookmark":bool(bookmark),"updated":updated} for uid,note,bookmark,updated in db.execute("SELECT uid,note,bookmark,updated FROM notes ORDER BY updated DESC LIMIT 10000")]
     finally:db.close()
 
-def make_server(case,port=0,token=None,compare_case=None):
+def make_server(case,port=0,token=None,compare_case=None,custody_ledger=None,trusted_keys=None,checkpoint=None):
     from .investigation import CaseView,investigate,validate_scope
     from .comparison import compare
     from .graph import reconstruct
@@ -45,6 +45,10 @@ def make_server(case,port=0,token=None,compare_case=None):
     from .review import list_profiles,save_profile,list_hypotheses,add_hypothesis
     primary=CaseView(case);second=CaseView(compare_case) if compare_case else None
     case=primary.path
+    if custody_ledger:
+        from .custody import verify as verify_custody
+        verify_custody(primary,custody_ledger,trusted_keys or [],checkpoint)
+    elif trusted_keys or checkpoint:raise ValueError("custody ledger required when supplying trust keys/checkpoint")
     cache={};lock=threading.Lock()
     def advanced(kind,params,limit):
         scope=validate_scope({k:v for k,v in params.items() if k in {"host","kind","start","end","user","ip"} and v})
@@ -64,7 +68,7 @@ def make_server(case,port=0,token=None,compare_case=None):
                 cache.clear();cache[key]=data
             return cache[key]
     token=token or secrets.token_urlsafe(32)
-    summary={**primary.summary,"comparison_available":second is not None}
+    summary={**primary.summary,"comparison_available":second is not None,"custody_available":custody_ledger is not None}
     template=files("chronoforge").joinpath("viewer.html").read_text(encoding="utf-8")
     initial=canonical_json({"summary":{},"events":[],"correlations":[],"process_links":[],"rejected":[],"indexed":True}).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
     page=template.replace("/*__CASE_JSON__*/",initial).encode()
@@ -92,6 +96,13 @@ def make_server(case,port=0,token=None,compare_case=None):
                 primary.assert_current()
                 if parts.path=="/api/proposals":return self.respond(200,advanced("proposals",params,limit))
                 if parts.path=="/api/related-evidence":return self.respond(200,related_evidence(primary,params["citation"],int(params.get("before_seconds","300")),int(params.get("after_seconds","300")),min(limit,50)))
+                if parts.path=="/api/case-catalog":
+                    if second:second.assert_current()
+                    return self.respond(200,{"cases":[primary.info()]+([second.info()] if second else [])})
+                if parts.path=="/api/custody":
+                    if not custody_ledger:raise ValueError("Start serve with --custody-ledger and trusted public keys")
+                    data=verify_custody(primary,custody_ledger,trusted_keys,checkpoint)
+                    return self.respond(200,{"verification":data["verification"],"entries":data["entries"][offset:offset+min(limit,100)],"total":len(data["entries"]),"offset":offset})
                 if parts.path=="/api/graph":return self.respond(200,advanced("graph",params,limit))
                 if parts.path=="/api/investigation":return self.respond(200,advanced("investigate",params,limit))
                 if parts.path=="/api/compare":return self.respond(200,advanced("compare",params,limit))
@@ -137,8 +148,8 @@ def make_server(case,port=0,token=None,compare_case=None):
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
     return server,token
 
-def serve(case,port=0,compare_case=None):
-    server,token=make_server(case,port,compare_case=compare_case)
+def serve(case,port=0,compare_case=None,custody_ledger=None,trusted_keys=None,checkpoint=None):
+    server,token=make_server(case,port,compare_case=compare_case,custody_ledger=custody_ledger,trusted_keys=trusted_keys,checkpoint=checkpoint)
     print(f"ChronoForge workspace: http://127.0.0.1:{server.server_port}/#{token}",flush=True)
     print("Local only. Ctrl+C to stop. Keep the token private.",flush=True)
     try:server.serve_forever()

@@ -8,7 +8,7 @@
 
 ChronoForge brings heterogeneous forensic evidence into a single, indexed UTC timeline. Use it entirely from the command line, open a portable HTML preview, or launch a local interactive investigation workspace. ChronoForge itself performs no cloud API calls, telemetry or external uploads; optional MCP model clients may process authorized tool results.
 
-**Current version: 0.8.0 · AI Investigation** · Python 3.10+ · MIT · local/offline
+**Current version: 0.9.0 · Forensic Case Management** · Python 3.10+ · MIT · local/offline
 
 > Analyst tooling for authorized investigations, not certified forensic acquisition software. Shared identifiers and artifact timestamps are investigative observations, not proof of compromise, attribution or causation.
 
@@ -61,6 +61,12 @@ chronoforge verify-derivative graph-report
 Generate deterministic review proposals, validate exact structured claims and retrieve bounded related evidence. The read-only local MCP server supports eight tools; source text, commands and arbitrary identifiers are not sent by default. Claims are checked for consistency, contradiction or inconclusive evidence, not malicious intent.
 
 [AI investigation guide](docs/AI_INVESTIGATION.md) · [Local MCP configuration](docs/MCP.md)
+
+## 🔐 Forensic Case Management
+
+Explicit verified case catalog, signed multi-analyst review statements using Ed25519, case-manifest-bound digest chains, independently retained signed checkpoints, and signed review packages. The indexed Cases & custody view is read-only. Signatures verify statements relative to trusted public keys, not legal custody or acquisition authenticity.
+
+[Case management and signed custody guide](docs/FORENSIC_CASE_MANAGEMENT.md)
 
 ## Quick start
 

@@ -1,6 +1,7 @@
 // Run with Playwright installed and a Chromium binary available.
 const { chromium } = require("playwright");
-const { spawn } = require("child_process");
+const { spawn, execFileSync } = require("child_process");
+const fs=require("fs"),os=require("os"),crypto=require("crypto");
 const path = require("path");
 const { pathToFileURL } = require("url");
 async function main(){
@@ -28,7 +29,14 @@ async function main(){
   check(await page.locator("tbody tr").count()===5,"correlation count");
   await page.locator("tbody button").first().click();
   await page.getByText("Evidence pivot active.",{exact:false}).waitFor();
-  const server=spawn("chronoforge",["serve",caseDir,"--compare-case",caseDir],{stdio:["ignore","pipe","pipe"]});
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"chronoforge-viewer-"));
+  const priv=path.join(tmp,"private.pem"),pub=path.join(tmp,"public.pem"),ledger=path.join(tmp,"ledger.sqlite3"),cp=path.join(tmp,"checkpoint.json");
+  const pair=crypto.generateKeyPairSync("ed25519");
+  fs.writeFileSync(priv,pair.privateKey.export({type:"pkcs8",format:"pem"}),{mode:0o600});
+  fs.writeFileSync(pub,pair.publicKey.export({type:"spki",format:"pem"}));
+  execFileSync("chronoforge",["custody-append",caseDir,ledger,"--trusted-key",pub,"--key",priv,"--analyst","synthetic-browser-analyst","--action","annotation","--note","Synthetic signed note"]);
+  execFileSync("chronoforge",["custody-checkpoint",caseDir,ledger,"--trusted-key",pub,"--key",priv,"-o",cp]);
+  const server=spawn("chronoforge",["serve",caseDir,"--compare-case",caseDir,"--custody-ledger",ledger,"--trusted-key",pub,"--checkpoint",cp],{stdio:["ignore","pipe","pipe"]});
   try {
     let buffer="";
     const url=await new Promise((resolve,reject)=>{
@@ -82,11 +90,17 @@ async function main(){
     await page.getByRole("textbox",{name:"Analyst",exact:true}).fill("browser-analyst");
     await page.getByRole("button",{name:"Add hypothesis"}).click();
     await page.getByText("open · Synthetic hypothesis",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"Cases & custody",exact:true}).click();
+    await page.getByRole("heading",{name:"Authorized case catalog"}).waitFor();
+    await page.getByText("Verified statements",{exact:true}).waitFor();
+    await page.getByText("#1 · annotation",{exact:true}).click();
+    await page.getByText("Synthetic signed note",{exact:true}).waitFor();
+    await page.screenshot({path:"viewer-custody.png",fullPage:true});
     await page.setViewportSize({width:390,height:844});
     await page.getByRole("button",{name:"Overview",exact:true}).click();
     await page.getByRole("heading",{name:"Investigation overview"}).waitFor();
     await page.screenshot({path:"viewer-mobile.png",fullPage:true});
     check(errors.length===0,errors.join("\n"));
-  }finally{server.kill();await browser.close()}
+  }finally{server.kill();await browser.close();fs.rmSync(tmp,{recursive:true,force:true})}
 }
 main().catch(e=>{console.error(e);process.exit(1)});

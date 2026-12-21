@@ -114,7 +114,7 @@ def verify_derivative(path):
     path=Path(path)
     if path.is_symlink() or (path/"manifest.json").is_symlink():raise ValueError("invalid derivative path")
     data=json.loads((path/"manifest.json").read_text(encoding="utf-8"))
-    sets={"investigation":{"investigation.json","executive.html","technical.html"},"comparison":{"comparison.json","comparison.html"},"graph":{"graph.json","graph.html"}}
+    sets={"investigation":{"investigation.json","executive.html","technical.html"},"comparison":{"comparison.json","comparison.html"},"graph":{"graph.json","graph.html"},"custody":{"custody.json","case-manifest.json","checkpoint.json"}}
     if data.get("schema_version")!="chronoforge.derivative/1" or data.get("kind") not in sets or set(data.get("outputs",{}))!=sets[data["kind"]]:
         raise ValueError("invalid derivative manifest")
     problems=[]

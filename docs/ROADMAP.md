@@ -27,10 +27,8 @@ Bounded evidence graph, interactive indexed view, graph derivatives and corrobor
 ## 0.8.0 — AI Investigation · implemented, structured/local scope
 Deterministic proposals, exact structured predicate checks, bounded related evidence discovery, indexed review and eight read-only MCP tools. External model host configuration and vendor-specific ChatGPT/Antigravity workflow validation remain pending. Natural-language claim truth and malicious intent cannot be established by the predicate checker.
 
-## 0.9.0 — Forensic Case Management · planned
-- Independent case catalog and analyst review history.
-- Signed annotations, trusted public keys and separately anchored custody ledger.
-- Case derivative packages with independently verifiable manifests.
+## 0.9.0 — Forensic Case Management · implemented, local signed scope
+Explicit verified case catalog, multi-signer signed journal, case-manifest-bound digest chain, independently retained signed checkpoints, portable signed review packages and read-only indexed inspection. Not an authenticated collaborative service or certified acquisition/custody authority. External trusted key management and checkpoint retention required.
 
 ## 0.10.0 — Performance & Validation · planned
 - Reproducible 1, 5 and 10 million-event campaigns with explicit resource policy.

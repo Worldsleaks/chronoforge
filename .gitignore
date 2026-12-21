@@ -19,3 +19,8 @@ viewer-*.png
 *.review.sqlite3-journal
 advanced-case/
 advanced-report/
+
+*.custody.sqlite3
+review-package/
+enterprise-case/
+graph-report/
