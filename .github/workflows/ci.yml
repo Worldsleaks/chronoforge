@@ -53,3 +53,15 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install ".[evtx,evtx-precise]" dissect.util==3.24 dissect.ntfs==3.16
       - run: python validation/replay_public.py --download
+  mcp-protocol:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ".[mcp,sign,validation]"
+      - run: python -m unittest discover -s tests -p test_advanced.py -v
+      - run: chronoforge build examples/advanced -o advanced-case
+      - run: chronoforge investigate advanced-case --language es -o advanced-report
+      - run: chronoforge verify-derivative advanced-report

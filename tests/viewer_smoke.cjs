@@ -4,7 +4,7 @@ const { spawn } = require("child_process");
 const path = require("path");
 const { pathToFileURL } = require("url");
 async function main(){
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,...(process.env.CHRONOFORGE_CHROMIUM?{executablePath:process.env.CHRONOFORGE_CHROMIUM}: {})});
   const page=await browser.newPage({viewport:{width:1440,height:1000}});
   const errors=[];page.on("pageerror",e=>errors.push(String(e)));
   const caseDir=path.resolve(process.argv[2]||"demo-case");
@@ -28,7 +28,7 @@ async function main(){
   check(await page.locator("tbody tr").count()===5,"correlation count");
   await page.locator("tbody button").first().click();
   await page.getByText("Evidence pivot active.",{exact:false}).waitFor();
-  const server=spawn("chronoforge",["serve",caseDir],{stdio:["ignore","pipe","pipe"]});
+  const server=spawn("chronoforge",["serve",caseDir,"--compare-case",caseDir],{stdio:["ignore","pipe","pipe"]});
   try {
     let buffer="";
     const url=await new Promise((resolve,reject)=>{
@@ -45,6 +45,27 @@ async function main(){
     await page.getByText("Saved to sidecar").waitFor();
     await page.getByRole("button",{name:"Analyst notes"}).click();
     await page.getByText("Synthetic browser note").waitFor();
+    await page.getByRole("button",{name:"Advanced investigation",exact:true}).click();
+    await page.getByRole("heading",{name:"Multi-host correlation leads"}).waitFor();
+    await page.locator("details summary").first().click();
+    check(await page.locator("details[open] tbody tr").count()>0,"candidate evidence missing");
+    await page.screenshot({path:"viewer-advanced.png",fullPage:true});
+    const download=page.waitForEvent("download");
+    await page.getByRole("button",{name:"Download technical"}).click();
+    check((await download).suggestedFilename()==="chronoforge-technical.html","report download");
+    await page.locator("details[open] tbody button").first().click();
+    await page.getByText("Evidence pivot active.",{exact:false}).waitFor();
+    await page.getByRole("button",{name:"Case comparison",exact:true}).click();
+    await page.getByRole("heading",{name:"Case identity and coverage"}).waitFor();
+    await page.getByText("Shared exact IDs",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"Investigation review",exact:true}).click();
+    await page.getByRole("textbox",{name:"Profile name"}).fill("browser-scope");
+    await page.getByRole("button",{name:"Save current scope"}).click();
+    await page.getByText("browser-scope",{exact:true}).waitFor();
+    await page.getByRole("textbox",{name:"Hypothesis title"}).fill("Synthetic hypothesis");
+    await page.getByRole("textbox",{name:"Analyst",exact:true}).fill("browser-analyst");
+    await page.getByRole("button",{name:"Add hypothesis"}).click();
+    await page.getByText("open · Synthetic hypothesis",{exact:true}).waitFor();
     await page.setViewportSize({width:390,height:844});
     await page.getByRole("button",{name:"Overview",exact:true}).click();
     await page.getByRole("heading",{name:"Investigation overview"}).waitFor();

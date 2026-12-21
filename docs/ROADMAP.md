@@ -12,8 +12,11 @@ Implemented standard MAM decompression, sequence-aware NTFS path candidates, exp
 - Improve resume recovery for interrupted database initialization and atomic scoped migration/export.
 - Benchmark wide payloads, long absolute-time spans, multi-valued identities, constrained disks and multi-source workloads.
 
-## 0.5
-- Case comparison, saved query profiles, incident hypotheses and multi-analyst signed annotations.
+## 0.5.0 — Advanced Forensic Investigation
+Implemented bounded multi-host leads, candidate sequences, evidence-gated ATT&CK mapping, case comparison, executive/technical HTML and JSON reports, saved scopes, local human hypotheses, GUI integration and read-only local stdio MCP.
+
+## Future work
+- Independent, multi-analyst signed annotations and custody ledger; current hypotheses are unsigned local metadata.
 - More adapter families (disk, cloud and identity) with strict provenance and optional isolation.
 - Case-level signed metadata with independent custody ledger; formal schema compatibility tests.
 - Accelerated free-text indexed search when justified by benchmark.

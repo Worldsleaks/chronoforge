@@ -33,7 +33,7 @@ def main(argv=None):
     x=sub.add_parser("export",help="stream selected events as JSONL")
     x.add_argument("directory");x.add_argument("-o","--output",type=Path,required=True);scope(x)
     w=sub.add_parser("serve",help="open loopback indexed investigation workspace")
-    w.add_argument("directory");w.add_argument("--port",type=int,default=0)
+    w.add_argument("directory");w.add_argument("--port",type=int,default=0);w.add_argument("--compare-case",help="explicitly authorize a second sealed case")
     a=sub.add_parser("annotate",help="save a sidecar note/bookmark without modifying evidence")
     a.add_argument("directory");a.add_argument("uid");a.add_argument("--note",default="");a.add_argument("--bookmark",action="store_true")
     ai=sub.add_parser("ai-export",help="make bounded privacy-minimized AI-ready evidence package")
@@ -50,6 +50,21 @@ def main(argv=None):
     ah=sub.add_parser("artifacthog-build",help="verify and import an ArtifactHog 3.18 AI-ready derivative folder")
     ah.add_argument("directory");ah.add_argument("-o","--output",required=True);ah.add_argument("--case-id",default="artifacthog-case")
     ah.add_argument("--max-records",type=int,default=1000000);ah.add_argument("--resume",action="store_true")
+    def advanced(p):
+        scope(p);p.add_argument("--max-events",type=int,default=50000);p.add_argument("--limit",type=int,default=200)
+        p.add_argument("-o","--output",help="new derivative directory");p.add_argument("--language",choices=("en","es"),default="en")
+    inv=sub.add_parser("investigate",aliases=["report"],help="generate advanced evidence-linked investigation and reports")
+    inv.add_argument("directory");advanced(inv);inv.add_argument("--window-seconds",type=int,default=300);inv.add_argument("--chain-seconds",type=int,default=900);inv.add_argument("--profile")
+    cmp=sub.add_parser("compare",help="compare two verified indexed cases");cmp.add_argument("left");cmp.add_argument("right");advanced(cmp)
+    vd=sub.add_parser("verify-derivative",help="verify report outputs against their separate manifest");vd.add_argument("directory")
+    mp=sub.add_parser("mcp",help="local read-only MCP stdio server with explicitly selected cases")
+    mp.add_argument("directory");mp.add_argument("--additional-case",action="append",default=[])
+    mp.add_argument("--allow-model-access",action="store_true");mp.add_argument("--include-identifiers",action="store_true");mp.add_argument("--acknowledge-sensitive",action="store_true")
+    ps=sub.add_parser("profile-save",help="save a reusable query scope outside the case");ps.add_argument("directory");ps.add_argument("name");scope(ps)
+    pl=sub.add_parser("profile-list",help="list saved scopes");pl.add_argument("directory")
+    hp=sub.add_parser("hypothesis-add",help="append a human hypothesis with exact supporting/contradicting references")
+    hp.add_argument("directory");hp.add_argument("--title",required=True);hp.add_argument("--analyst",required=True);hp.add_argument("--status",choices=("open","supported","contradicted","inconclusive"),default="open");hp.add_argument("--support",action="append",default=[]);hp.add_argument("--contradict",action="append",default=[]);hp.add_argument("--note",default="")
+    hl=sub.add_parser("hypothesis-list",help="list human-reviewed hypotheses");hl.add_argument("directory")
     opts = parser.parse_args(argv)
     try:
         if opts.command == "build":
@@ -81,7 +96,7 @@ def main(argv=None):
             finally:db.close()
         if opts.command=="serve":
             from .workspace import serve
-            serve(opts.directory,opts.port);return 0
+            serve(opts.directory,opts.port,opts.compare_case);return 0
         if opts.command=="annotate":
             from .workspace import annotate
             annotate(opts.directory,opts.uid,opts.note,opts.bookmark);return 0
@@ -96,6 +111,36 @@ def main(argv=None):
             elif opts.command=="verify-signature":verify_signature(opts.directory,opts.key,opts.signature)
             else:migrate_legacy(opts.directory,opts.output)
             print("Completed "+opts.command);return 0
+        if opts.command in {"investigate","report","compare"}:
+            from .investigation import investigate,SCOPES
+            from .comparison import compare
+            from .reports import investigation_report,comparison_report
+            params={k:getattr(opts,k) for k in SCOPES if getattr(opts,k)}
+            if opts.command!="compare" and opts.profile:
+                from .review import get_profile
+                params={**get_profile(opts.directory,opts.profile),**params}
+            settings=dict(scope=params,max_events=opts.max_events,limit=opts.limit)
+            if opts.command=="compare":
+                result=comparison_report(opts.left,opts.right,opts.output,opts.language,**settings) if opts.output else compare(opts.left,opts.right,**settings)
+            else:
+                settings.update(window_seconds=opts.window_seconds,chain_seconds=opts.chain_seconds)
+                result=investigation_report(opts.directory,opts.output,opts.language,**settings) if opts.output else investigate(opts.directory,**settings)
+            print(json.dumps(result,indent=2));return 2 if result["status"]!="complete" else 0
+        if opts.command=="verify-derivative":
+            from .reports import verify_derivative
+            problems=verify_derivative(opts.directory)
+            print("\n".join(problems) if problems else "Derivative outputs match their manifest.");return int(bool(problems))
+        if opts.command=="mcp":
+            from .mcp_server import run
+            run([opts.directory,*opts.additional_case],opts.allow_model_access,opts.include_identifiers,opts.acknowledge_sensitive);return 0
+        if opts.command in {"profile-save","profile-list","hypothesis-add","hypothesis-list"}:
+            from .review import save_profile,list_profiles,add_hypothesis,list_hypotheses
+            from .investigation import SCOPES
+            if opts.command=="profile-save":result=save_profile(opts.directory,opts.name,{k:getattr(opts,k) for k in SCOPES if getattr(opts,k)})
+            elif opts.command=="profile-list":result=list_profiles(opts.directory)
+            elif opts.command=="hypothesis-add":result=add_hypothesis(opts.directory,opts.title,opts.analyst,opts.status,opts.support,opts.contradict,opts.note)
+            else:result=list_hypotheses(opts.directory)
+            print(json.dumps(result,indent=2));return 0
         problems = verify(opts.directory)
         if problems:
             print("\n".join(problems), file=sys.stderr)

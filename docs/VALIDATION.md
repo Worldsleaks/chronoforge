@@ -1,4 +1,4 @@
-# Validation — 0.4.1
+# Validation — 0.4.1 / 0.5.0
 
 Validation uses synthetic records and externally published lab/test artifacts,
 not production or corporate evidence. It is not a certification of forensic
@@ -72,3 +72,9 @@ a time span of approximately 12.7 days. It does not characterize wide
 production logs, concurrent analysts, native artifact throughput or
 all possible correlation cardinalities. The optional GitHub Actions
 workflow runs the same workload on demand.
+
+## 0.5.0 advanced investigation
+
+The fictional 13-event fixture yields 2 multi-host leads, 4 candidate sequences and 6 ATT&CK candidates. The self-comparison yields 13 exact shared event IDs and 13 shared normalized observations. The regression suite checks exact evidence resolution, deterministic output, false provider matching, ambiguous GUIDs, scope caps, independent derivative tamper detection and report escaping, review sidecars, authorization of loopback endpoints, and real MCP stdio protocol calls with pseudonymization. The prior 0.4.x public native parser corpus remains separate. These checks do not represent measured detection recall on enterprise incidents or an independent forensic certification.
+
+Local 0.5.0 run: **47 tests passed**, including the MCP SDK protocol test. The pinned public replay was rerun on the same release: 951 events from seven sources, sealed case verified.

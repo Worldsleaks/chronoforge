@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0 — Advanced Forensic Investigation
+- Bounded cross-host IP/hash/export-scoped leads and strict candidate remote-access/process-network sequences with exact citations and explicit ambiguity/coverage.
+- Ten evidence-gated ATT&CK mappings; no automated compromise verdicts.
+- Verified case-to-case comparisons (exact UIDs, normalized multiplicities and distribution deltas).
+- Offline executive/technical/comparison reports, JSON and separate derivative manifests; English/Spanish report headings.
+- Three new indexed GUI investigation/review views, exact evidence pivots and HTML report downloads.
+- Case-bound saved scopes and local human hypotheses with supporting/contradicting evidence.
+- Optional read-only stdio MCP with five tools, explicit case authorization, session HMAC pseudonyms and protocol tests.
+- Fictional 13-event investigation fixture, bounded analysis, privacy and integrity regression tests.
+
 ## 0.4.1 — native artifact validation
 - Original bounded standard MAM (XPRESS Huffman) Prefetch reader in an isolated worker, tested against independent decompression and public fixtures.
 - Sequence-aware NTFS volume-relative paths via a temporary SQLite index, explicit ambiguity, deletion, missing ancestry, cycles and extension-record limitations.

@@ -1,5 +1,5 @@
 """Loopback-only indexed UI and sidecar annotation store."""
-import json, secrets, sqlite3, hmac, os
+import json, secrets, sqlite3, hmac, os, threading
 from pathlib import Path
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
@@ -34,13 +34,30 @@ def notes(case):
     try:return [{"uid":uid,"note":note,"bookmark":bool(bookmark),"updated":updated} for uid,note,bookmark,updated in db.execute("SELECT uid,note,bookmark,updated FROM notes ORDER BY updated DESC LIMIT 10000")]
     finally:db.close()
 
-def make_server(case,port=0,token=None):
-    case=Path(case).resolve()
-    problems=verify(case)
-    if problems:raise ValueError("case verification failed: "+"; ".join(problems))
-    if not (case/"case.sqlite3").is_file():raise ValueError("indexed workspace requires case.sqlite3 (rebuild legacy case)")
+def make_server(case,port=0,token=None,compare_case=None):
+    from .investigation import CaseView,investigate,validate_scope
+    from .comparison import compare
+    from .reports import render_investigation,render_comparison
+    from .review import list_profiles,save_profile,list_hypotheses,add_hypothesis
+    primary=CaseView(case);second=CaseView(compare_case) if compare_case else None
+    case=primary.path
+    cache={};lock=threading.Lock()
+    def advanced(kind,params,limit):
+        scope=validate_scope({k:v for k,v in params.items() if k in {"host","kind","start","end","user","ip"} and v})
+        policy=(min(limit,100),int(params.get("max_events","10000")),int(params.get("window_seconds","300")),int(params.get("chain_seconds","900")))
+        if policy[1]>20000:raise ValueError("workspace cap: 20000 events per case; use CLI for larger scopes")
+        key=(kind,tuple(sorted(scope.items())),policy)
+        with lock:
+            primary.assert_current()
+            if kind=="compare":
+                if second is None:raise ValueError("Start serve with --compare-case to authorize a second case")
+                second.assert_current()
+            if key not in cache:
+                data=compare(primary,second,scope,policy[1],policy[0]) if kind=="compare" else investigate(primary,scope,policy[1],policy[0],policy[2],policy[3])
+                cache.clear();cache[key]=data
+            return cache[key]
     token=token or secrets.token_urlsafe(32)
-    summary=json.loads((case/"summary.json").read_text())
+    summary={**primary.summary,"comparison_available":second is not None}
     template=files("chronoforge").joinpath("viewer.html").read_text(encoding="utf-8")
     initial=canonical_json({"summary":{},"events":[],"correlations":[],"process_links":[],"rejected":[],"indexed":True}).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
     page=template.replace("/*__CASE_JSON__*/",initial).encode()
@@ -65,6 +82,17 @@ def make_server(case,port=0,token=None):
                 params={k:v[-1] for k,v in parse_qs(parts.query).items()}
                 limit=int(params.pop("limit","100"));offset=int(params.pop("offset","0"))
                 if not 1<=limit<=1000 or offset<0:raise ValueError("invalid pagination")
+                primary.assert_current()
+                if parts.path=="/api/investigation":return self.respond(200,advanced("investigate",params,limit))
+                if parts.path=="/api/compare":return self.respond(200,advanced("compare",params,limit))
+                if parts.path=="/api/report":
+                    language=params.pop("language","en");kind=params.pop("report_kind","technical")
+                    if language not in {"en","es"} or kind not in {"technical","executive","comparison"}:raise ValueError("invalid report format")
+                    data=advanced("compare" if kind=="comparison" else "investigate",params,limit)
+                    html=render_comparison(data,language) if kind=="comparison" else render_investigation(data,kind=="technical",language)
+                    return self.respond(200,{"html":html})
+                if parts.path=="/api/profiles":return self.respond(200,{"profiles":list_profiles(primary)})
+                if parts.path=="/api/hypotheses":return self.respond(200,{"hypotheses":list_hypotheses(primary)})
                 if parts.path=="/api/notes":return self.respond(200,{"notes":notes(case)})
                 if parts.path=="/api/summary":return self.respond(200,summary)
                 db=connect(case/"case.sqlite3",True)
@@ -77,22 +105,25 @@ def make_server(case,port=0,token=None):
                         return self.respond(200,{"rows":rows,"total":db.execute("SELECT count(*) FROM "+table).fetchone()[0]})
                 finally:db.close()
                 return self.respond(404,{"error":"not found"})
-            except (ValueError,TypeError,sqlite3.Error) as e:return self.respond(400,{"error":str(e)[:250]})
+            except (ValueError,TypeError,sqlite3.Error,OSError,KeyError) as e:return self.respond(400,{"error":str(e)[:250]})
         def do_POST(self):
             if not self.authenticated() or self.headers.get("Origin")!=f"http://127.0.0.1:{self.server.server_port}":
                 return self.respond(403,{"error":"origin/token denied"})
-            if self.path!="/api/notes":return self.respond(404,{"error":"not found"})
+            if self.path not in {"/api/notes","/api/profiles","/api/hypotheses"}:return self.respond(404,{"error":"not found"})
             try:
                 length=int(self.headers.get("Content-Length","0"))
                 if not 1<=length<=16000:raise ValueError("invalid body length")
-                body=json.loads(self.rfile.read(length));annotate(case,body["uid"],body["note"],body.get("bookmark",False))
+                body=json.loads(self.rfile.read(length));primary.assert_current()
+                if self.path=="/api/profiles":save_profile(primary,body["name"],body["scope"])
+                elif self.path=="/api/hypotheses":add_hypothesis(primary,body["title"],body["analyst"],body["status"],body.get("support",[]),body.get("contradict",[]),body.get("note",""))
+                else:annotate(case,body["uid"],body["note"],body.get("bookmark",False))
                 return self.respond(200,{"saved":True})
             except (ValueError,KeyError,TypeError,sqlite3.Error) as e:return self.respond(400,{"error":str(e)[:250]})
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
     return server,token
 
-def serve(case,port=0):
-    server,token=make_server(case,port)
+def serve(case,port=0,compare_case=None):
+    server,token=make_server(case,port,compare_case=compare_case)
     print(f"ChronoForge workspace: http://127.0.0.1:{server.server_port}/#{token}",flush=True)
     print("Local only. Ctrl+C to stop. Keep the token private.",flush=True)
     try:server.serve_forever()

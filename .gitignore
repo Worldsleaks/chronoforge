@@ -14,3 +14,8 @@ cases/
 node_modules/
 package-lock.json
 viewer-*.png
+
+*.review.sqlite3
+*.review.sqlite3-journal
+advanced-case/
+advanced-report/
