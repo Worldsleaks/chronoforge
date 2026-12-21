@@ -58,7 +58,7 @@ def find_inputs(paths, output, source_config=None):
             if not path.is_file():
                 skipped.append({"path": label, "reason": "not regular file"})
                 continue
-            adapter = source_config.get(label, {}).get("adapter") or FORMATS.get(path.suffix.lower())
+            adapter = source_config.get(label, {}).get("adapter") or FORMATS.get(path.suffix.lower()) or ({".evtx":"evtx",".pf":"prefetch-native",".mft":"mft-native"}.get(path.suffix.lower())) or ("mft-native" if path.name=="$MFT" else None)
             if not adapter:
                 skipped.append({"path": label, "reason": "unsupported format"})
                 continue
@@ -82,7 +82,7 @@ def spreadsheet_safe(value):
     return s
 
 def build(paths, output, case_id="case", tz_name=None, year=None, mapping=None,
-          clock_corrections=None, window=300, max_records=1000000, source_config=None, resume=False):
+          clock_corrections=None, window=300, max_records=1000000, source_config=None, resume=False, upstream_metadata=None):
     output = Path(output).absolute()
     if output.exists() or output.is_symlink():
         raise ValueError("output directory already exists; choose a fresh path")
@@ -100,11 +100,14 @@ def build(paths, output, case_id="case", tz_name=None, year=None, mapping=None,
     if not isinstance(source_config,dict):
         raise ValueError("source configuration must be an object")
     for label, config in source_config.items():
-        if not isinstance(config,dict) or set(config)-{"adapter","timezone","mapping","syslog_year","clock_offset"}:
+        if not isinstance(config,dict) or set(config)-{"adapter","timezone","mapping","syslog_year","clock_offset","adapter_options"}:
             raise ValueError("invalid source config: "+label)
         if config.get("adapter") and config["adapter"] not in ADAPTERS | set(FORMATS.values()):
             raise ValueError("unknown source adapter: "+str(config["adapter"]))
         if config.get("timezone"): ZoneInfo(config["timezone"])
+        if "adapter_options" in config:
+            if config.get("adapter")!="mft-native" or not isinstance(config["adapter_options"],dict) or set(config["adapter_options"])-{"record_size","sector_size"} or any(type(v) is not int for v in config["adapter_options"].values()):
+                raise ValueError("invalid native adapter options")
         if "clock_offset" in config and (type(config["clock_offset"]) is not int or abs(config["clock_offset"])>86400):
             raise ValueError("invalid per-source clock offset")
         if "mapping" in config and (not isinstance(config["mapping"],dict) or any(k not in ALIASES or not isinstance(v,str) or not v for k,v in config["mapping"].items())):
@@ -116,7 +119,7 @@ def build(paths, output, case_id="case", tz_name=None, year=None, mapping=None,
     if unknown:
         raise ValueError("unknown clock correction paths: " + ", ".join(sorted(unknown)))
     from .indexed_build import build_indexed
-    return build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,corrections,window,max_records,source_config,resume)
+    return build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,corrections,window,max_records,source_config,resume,upstream_metadata)
 
 def verify(directory):
     directory = Path(directory)

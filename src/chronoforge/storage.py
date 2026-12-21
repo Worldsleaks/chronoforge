@@ -44,6 +44,8 @@ def event_keys(e):
     for ip in sorted(set(e.get("source_ips",[])+e.get("destination_ips",[])) | ({e.get("source_ip"),e.get("destination_ip")}-{None})):
         yield ("ip",ip)
     if e.get("sha256"):yield ("sha256",e["sha256"])
+    if e.get("upstream_export_id"):
+        for value in e.get("upstream_network_tokens",[]):yield ("upstream_ip_token",e["upstream_export_id"]+"|"+value)
 
 def insert_event(db,e):
     uid=e["event_uid"];ts=e.get("timestamp_precise_utc",e["timestamp_utc"])

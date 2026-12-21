@@ -1,6 +1,7 @@
 """Loopback-only indexed UI and sidecar annotation store."""
-import json, secrets, sqlite3, hmac
+import json, secrets, sqlite3, hmac, os
 from pathlib import Path
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlsplit,parse_qs
 from importlib.resources import files
@@ -14,11 +15,15 @@ def notes_path(case):
     return case.parent/(case.name+".notes.sqlite3")
 def annotate(case,uid,note,bookmark=False):
     if not isinstance(note,str) or len(note)>4000 or not isinstance(bookmark,bool):raise ValueError("invalid note/bookmark")
-    with connect(Path(case)/"case.sqlite3",True) as db:
+    with closing(connect(Path(case)/"case.sqlite3",True)) as db:
         if not db.execute("SELECT 1 FROM events WHERE uid=?",(uid,)).fetchone():raise ValueError("unknown event UID")
     path=notes_path(case)
     if path.is_symlink():raise ValueError("notes sidecar symlink")
-    with sqlite3.connect(path) as db:
+    if not path.exists():
+        try: os.close(os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600))
+        except FileExistsError: pass
+    if path.is_symlink():raise ValueError("notes sidecar symlink")
+    with closing(sqlite3.connect(path)) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS notes(uid TEXT PRIMARY KEY,note TEXT NOT NULL,bookmark INTEGER NOT NULL,updated TEXT NOT NULL)")
         db.execute("INSERT INTO notes VALUES(?,?,?,?) ON CONFLICT(uid) DO UPDATE SET note=excluded.note,bookmark=excluded.bookmark,updated=excluded.updated",(uid,note,int(bookmark),datetime.now(timezone.utc).isoformat()))
 def notes(case):
@@ -37,7 +42,7 @@ def make_server(case,port=0,token=None):
     token=token or secrets.token_urlsafe(32)
     summary=json.loads((case/"summary.json").read_text())
     template=files("chronoforge").joinpath("viewer.html").read_text(encoding="utf-8")
-    initial=canonical_json({"summary":summary,"events":[],"correlations":[],"process_links":[],"rejected":[],"indexed":True}).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
+    initial=canonical_json({"summary":{},"events":[],"correlations":[],"process_links":[],"rejected":[],"indexed":True}).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
     page=template.replace("/*__CASE_JSON__*/",initial).encode()
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass

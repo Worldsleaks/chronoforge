@@ -1,14 +1,14 @@
 # ChronoForge
 
-**Evidence-first forensic timeline reconstruction.**
+**Evidence-first digital forensics & incident response timeline engineering.**
 
-ChronoForge is an offline DFIR toolkit that turns heterogeneous evidence exports into a UTC timeline, transparent investigative leads, and a portable HTML investigation workspace. The CLI works independently of the viewer. No cloud API, telemetry, browser server, or external runtime dependencies are required for the core.
+ChronoForge brings heterogeneous forensic evidence into a single, indexed UTC timeline. Use it entirely from the command line, open a portable HTML preview, or launch a local interactive investigation workspace. No cloud API, telemetry, account or external upload is performed.
 
-> Version 0.1.0 — initial functional release. Built for reproducible triage, not a certified forensic suite. Correlation is not causation.
+**Current version: 0.4.0** · Python 3.10+ · MIT · local/offline
+
+> Analyst tooling for authorized investigations, not certified forensic acquisition software. Shared identifiers and artifact timestamps are investigative observations, not proof of compromise, attribution or causation.
 
 ## Quick start
-
-Python 3.10+ and a modern browser for the optional viewer. Linux, Windows and macOS are intended targets; see validation notes.
 
 ```bash
 python -m venv .venv
@@ -18,89 +18,125 @@ source .venv/bin/activate
 python -m pip install .
 chronoforge build examples/synthetic --case-id DEMO-001 -o demo-case
 chronoforge verify demo-case
+chronoforge serve demo-case
 ```
 
-Open `demo-case/report.html` in your browser. The viewer is entirely self-contained and can also be opened without Python on another offline machine.
+Open the tokenized localhost URL printed by the CLI. This is the **full indexed GUI**. Alternatively, open `demo-case/report.html` directly for a bounded, self-contained preview with no local server. No framework or frontend package installation is needed.
 
-Run without installation from a source checkout (Unix shells):
+Optional packages: `python -m pip install ".[evtx,sign,validation]"` enables native EVTX, Ed25519 signatures and schema validation test dependencies. On Windows, install `tzdata` for named IANA timezones if necessary.
+
+## Investigation workflow
 
 ```bash
-PYTHONPATH=src python -m chronoforge build examples/synthetic -o demo-case
+# Headless ingestion
+chronoforge build exports/ -o CASE-42 --case-id CASE-42 --timezone Europe/Madrid --syslog-year 2026
+# Explicitly resume an interrupted import with identical inputs and settings
+chronoforge build exports/ -o CASE-42 --case-id CASE-42 --timezone Europe/Madrid --syslog-year 2026 --resume
+# Indexed timeline scoped to an IP and date
+chronoforge query CASE-42 --ip 192.0.2.10 --start 2026-01-01T00:00:00Z --limit 50
+# Export only selected events without modifying the sealed case
+chronoforge export CASE-42 --host lab-ws01 -o selected.jsonl
+# Start full GUI or use report.html independently
+chronoforge serve CASE-42
+# Privacy-minimized AI bundle (inspect before sharing)
+chronoforge ai-export CASE-42 --host lab-ws01 --chunk-records 2000 -o CASE-42-ai
 ```
 
-## Input support
+### Data sources
 
-| Input | Scope |
+| Input | Implementation / limitations |
 |---|---|
-| JSONL / NDJSON | One JSON object per line; common field aliases and explicit mapping |
-| JSON | Single object or array of objects (32 MiB limit) |
-| CSV | Header-based comma-delimited text, UTF-8 |
-| Windows Event XML | Single Event or Events wrapper; System and EventData |
-| SSH/syslog text | ISO timestamped or classic English month/day syslog; SSH authentication extraction |
-| ArtifactHog / other exporters | Normalized CSV/JSONL using field mapping, not a verified native integration |
+| CSV, JSON, JSONL / NDJSON | General alias-based and per-source field mapping; 32 MiB JSON cap |
+| Windows Event XML | System/EventData, original reserialized record |
+| Binary EVTX | Optional python-evtx worker, 120s/250k records/256 MiB worker caps; no native fixture validated locally |
+| Extracted raw NTFS MFT | Conservative FILE record fixups, resident SI/FN timestamps and parent record refs; default 1024-byte records and 512-byte sectors; no disk image, path reconstruction, attribute list resolution or carving |
+| Binary Prefetch | Uncompressed SCCA v17/23/26/30/31 layout readers for execution timestamp metadata; encrypted/compressed MAM not supported; synthetic v26 validated |
+| MFT/PF CSV | Explicit ME(C)MD-style timestamp column adapters; check exporter date format and field mappings |
+| Plaso | JSON/JSONL derivative with explicit microsecond epoch or ISO timestamp |
+| Journal | JSON/JSONL export with __REALTIME_TIMESTAMP (journal reception, not necessarily event occurrence) |
+| Chrome/Firefox history | Read-only copied SQLite database; refuse WAL/SHM companions requiring checkpointed copy |
+| SSH/syslog | ISO timestamps or classic English month/day, explicit year required |
+| ArtifactHog 3.18 | Verify AI-ready derivative folder SHA256SUMS, retain upstream artifact/record/digest and time semantics |
 
-Native binary EVTX, MFT, Prefetch and other proprietary/disk formats are **not parsed directly** in this release. Export them using trusted forensic tooling first, then map explicit timestamp and context fields. Generic ingestion does not assert artifact-specific forensic semantics.
+Raw native collectors should be used only on authorized copies. The limited MFT/PF readers are not full filesystem/Prefetch forensic parsers. Unsupported data is recorded, not silently inferred; cross-tool native validation remains pending.
 
-All input files remain untouched. Directories are scanned recursively; unsupported files and symlinks are reported. Do not mix unrelated text logs with SSH inputs. Keep case output separate from your acquisition directory.
+### Per-source profiles
 
-### Time and source calibration
-
-```bash
-chronoforge build exports/ -o CASE-42 --case-id CASE-42 --timezone Europe/Madrid --syslog-year 2026 --window-seconds 180
-```
-
-- Offset-aware ISO-8601 timestamps normalize to UTC. Naive timestamps require an explicit IANA timezone; ambiguous/nonexistent DST times are rejected. Numeric epochs are not guessed.
-- Yearless syslog needs an explicit year. Split year-boundary logs into separately interpreted runs or export explicit timestamps.
-- Sub-microsecond precision is rejected unless extra digits are zeros. Original timestamps and raw records are retained.
-- For Windows systems lacking an IANA database, install the optional `tzdata` package if using named zones.
-- `--clock-corrections corrections.json` accepts a JSON dictionary mapping logical source paths to analyst-supplied signed seconds (corrected = observed + offset). It never estimates skew. Run a preliminary import to identify labels such as `input1/exports/host.csv`; use a new output directory for corrected results.
-- `--mapping mapping.json` replaces selected input aliases globally for a run; split runs or pre-normalize if different sources need different mappings.
-
-Example mapping:
+Logical source labels are `input1/filename` for a file and `input1/dirname/relative/path` for a directory. Define configuration as JSON:
 
 ```json
-{"timestamp":"eventTime","host":"device.name","user":"account","source_ip":"clientIp","message":"detail"}
+{
+  "input1/exports/journal.jsonl": {"adapter":"journal"},
+  "input1/exports/plaso.jsonl": {"adapter":"plaso"},
+  "input1/exports/History": {"adapter":"chrome-history"},
+  "input1/exports/$MFT": {"adapter":"mft-native","adapter_options":{"record_size":1024,"sector_size":512}},
+  "input1/exports/endpoint.csv": {"adapter":"csv","timezone":"Europe/Madrid","clock_offset":5,"mapping":{"timestamp":"eventTime","host":"device.name"}}
+}
 ```
 
-## Case deliverables
+```bash
+chronoforge build exports/ --source-config sources.json -o case-index
+chronoforge artifacthog-build artifacthog-ai-ready -o hog-case
+```
+
+ArtifactHog integration developed against the actual public 3.18 exporter schema and tested with generated fixtures. It verifies derivative checksums, **not** the authenticity of the underlying acquisition. Non-event inventory, unresolved records and pseudonymized relationships are explicitly distinguished. Upstream IP pseudonyms are related only within the same export ID; their values are never represented as literal IPs.
+
+### Source time interpretation
+
+- Explicit ISO UTC or declared IANA zone; ambiguous/nonexistent DST times rejected.
+- Exact fractional precision through nanoseconds in `timestamp_precise_utc`, legacy microsecond field retained for compatibility. Source fractions beyond nanoseconds with nonzero digits are rejected.
+- Analyst-supplied clock correction, original and observed timestamps, and time semantics retained. No automatic skew estimation. Timestamp order does not imply causality.
+- Generic numeric epochs are deliberately not inferred; explicit artifact adapters define their units.
+- Use `--clock-corrections corrections.json` for source-label -> signed seconds mapping or `--source-config` for per-source overrides.
+
+## Case architecture
 
 | File | Purpose |
 |---|---|
-| timeline.jsonl | Canonical events with stable IDs, UTC, observed timestamps, raw records and provenance |
-| timeline.csv | Flat investigator spreadsheet; dangerous formula prefixes escaped |
-| correlations.jsonl | Fixed-window shared identifier groups |
-| process_links.jsonl | Parent process GUID references scoped to host |
-| rejected.jsonl | Record and file parse failures, with source hashes and locators |
-| summary.json | Coverage, status, settings and statistics |
-| manifest.json | SHA-256 and sizes for inputs and outputs |
-| report.html | Offline interactive viewer with event details and evidence pivots |
+| case.sqlite3 | Indexed evidence database, entity pivots, sources and lineage |
+| timeline.jsonl | Canonical original parsed records with evidence IDs and provenance |
+| timeline.csv | Flat investigator spreadsheet, formula-sensitive values escaped |
+| correlations.jsonl | Explainable fixed time window identifier groups |
+| process_links.jsonl | GUID reference matches and ambiguity records |
+| rejected.jsonl | Failed source/record outcomes |
+| summary.json | Coverage, status, temporal distribution and configuration |
+| manifest.json | SHA-256 and size inventory of case inputs and outputs |
+| report.html | Portable bounded preview, no external dependencies |
 
-Load JSONL files individually into AI tools where authorized. Start with `summary.json`, then relevant events/references. All raw content is **untrusted evidence**, including possible embedded instructions. Do not upload sensitive, personal or corporate material without permission; ChronoForge does not anonymize or redact.
+Full events are exported in order from SQLite rather than materialized in memory. Preview is capped by count and byte policy (1,500 rows / 12 MiB per category); the GUI is paginated against SQLite and supports larger cases. Default ingestion limit: 1,000,000 records, adjustable. Fixed window group segments cap at 2,000 observations. Text search scans evidence payloads; exact host, kind, timestamp and IP filters use indexes. Source-level transactional resume restarts only the interrupted source with identical verified inputs/settings. A hidden work directory is **incomplete**, not a completed case. Keep it private; new completed output is published only on success.
 
-## Correlation semantics
+The indexed workspace binds only to 127.0.0.1, requires a random token for data API calls and checks origin for writes. Notes/bookmarks use a sibling SQLite sidecar; no sealed evidence is edited. Do not expose the localhost workspace or token to others. See SECURITY.md.
 
-- Exact normalized IP, SHA-256, host + user, or host + process GUID.
-- Groups use a fixed maximum span from the first record; not a sliding session or proof of attacker identity.
-- Process relationships use same-host process GUID references only and require an earlier/equal timestamp; no PID-only guessing.
-- Multiple records may describe the same event. They are retained, not silently deduplicated.
-- Sources are labeled ordinally by supplied input, and record IDs combine logical path, source SHA-256, and record locator. Repeat the same input paths/order to reproduce IDs.
-- The manifest is a consistency check, **not** a signed chain of custody or proof of the original evidence's authenticity.
-
-## Exit codes and scope
-
-- `0`: complete build or successful verification.
-- `1`: fatal configuration/I/O error or verification mismatch.
-- `2`: bundle created, but rejected or skipped entries require review.
-
-The engine and viewer keep accepted events in memory. Default input limit is 50,000 records, adjustable with `--max-records`; split very large acquisitions. Reports include raw records, so output size and memory may exceed input size. No browser-side uploading or network access is implemented.
-
-## Development
+## AI-ready packages and authenticity
 
 ```bash
-python -m pip install -e .
-python -m unittest discover -s tests -v
+chronoforge ai-export demo-case -o demo-ai --max-records 10000
+chronoforge query demo-case --uid EVENT_UID
+# Existing independently managed Ed25519 PEM keys:
+chronoforge sign demo-case --key signing-private.pem --signature demo-case.sig
+chronoforge verify-signature demo-case --key trusted-public.pem --signature demo-case.sig
+# Convert a verified v0.1 case's normalized JSONL, without altering the case:
+chronoforge migrate legacy-case -o migrated.jsonl
 ```
 
-See [schema](docs/SCHEMA.md), [roadmap](docs/ROADMAP.md), [security](SECURITY.md) and [validation](docs/VALIDATION.md).
+Default AI exports use ephemeral HMAC pseudonyms, never transmit logs or call a model. Raw messages, arbitrary commands and raw records are excluded. Each independently interpretable JSONL chunk has a context header and stable `CF:event_uid` citation pointers to the local case. Scope and omission counts are explicit. Pseudonymization is not anonymity: timestamps and relationships can remain identifying. Review all files and authorization before sharing. Explicit `--include-identifiers --acknowledge-sensitive` reveals selected identifiers, not raw records. See [AI analysis](docs/AI_ANALYSIS.md).
 
-The bundled dataset is fictional and uses documentation IP addresses. No real enterprise data is included.
+Detached signatures protect a verified manifest relative to an independently trusted public key, not the authenticity of source acquisition. Never commit private signing keys. Schema 1.1 is published under `src/chronoforge/schemas/`; migration yields a derivative JSONL, not a freshly sealed SQLite case.
+
+## Validation and development
+
+```bash
+python -m pip install -e ".[sign,validation]"
+python -m unittest discover -s tests -v
+python benchmarks/run.py --records 100000
+```
+
+See [validation](docs/VALIDATION.md), [schema](docs/SCHEMA.md), [changelog](CHANGELOG.md), [roadmap](docs/ROADMAP.md) and [security](SECURITY.md). CI is configured for Windows, Linux and macOS; claims of local validation are limited to the recorded environment. All bundled evidence is fictional with documentation IP ranges. There are no corporate data, credentials, or acquisition dumps in this repository.
+
+## Binary format references
+
+- [libyal NTFS format documentation](https://github.com/libyal/libfsntfs/blob/main/documentation/New%20Technologies%20File%20System%20%28NTFS%29.asciidoc)
+- [libyal Prefetch format documentation](https://github.com/libyal/libscca/blob/main/documentation/Windows%20Prefetch%20File%20%28PF%29%20format.asciidoc)
+- [ArtifactHog AI-ready guide](https://github.com/Worldsleaks/ArtifactHog/blob/main/analyst/AI_READY_GUIDE.md)
+
+The readers are original, limited implementations based on documented format layouts; no third-party parser source was copied.

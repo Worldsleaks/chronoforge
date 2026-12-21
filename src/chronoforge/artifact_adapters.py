@@ -11,7 +11,7 @@ import re
 from .adapters import strict_json, records as base_records
 
 UTC = timezone.utc
-ADAPTERS = {"artifacthog", "plaso", "journal", "mft-csv", "prefetch-csv", "chrome-history", "firefox-history", "evtx"}
+ADAPTERS = {"artifacthog", "plaso", "journal", "mft-csv", "prefetch-csv", "chrome-history", "firefox-history", "evtx", "mft-native", "prefetch-native"}
 def epoch_micro(value, origin=1970):
     if isinstance(value, bool) or not re.fullmatch(r"-?\d{1,20}", str(value)):
         raise ValueError("adapter requires integer microseconds")
@@ -23,7 +23,12 @@ def transformed(raw, **fields):
 def read_json_records(path):
     return base_records(path, "json" if path.suffix.lower()==".json" else "jsonl")
 
-def records(path, adapter, year=None):
+def records(path, adapter, year=None, options=None):
+    if adapter in {"mft-native","prefetch-native"}:
+        from .native import mft_records,prefetch_records
+        if adapter=="mft-native":yield from mft_records(path,**(options or {}))
+        else:yield from prefetch_records(path)
+        return
     if adapter in {"artifacthog","plaso","journal"}:
         context = {}
         for loc, row, err in read_json_records(path):
@@ -49,7 +54,7 @@ def records(path, adapter, year=None):
                     stamp=row.get("timestamp_utc") or row.get("observation_utc")
                     if not stamp: raise ValueError("unresolved ArtifactHog time")
                     basis=row.get("time_basis") or "unknown"
-                    yield loc, transformed(row,timestamp=stamp,host=context.get("host"),user=fields.get("user") or fields.get("account") or fields.get("username"),source_ip=fields.get("source_ip"),destination_ip=fields.get("destination_ip"),process=fields.get("image") or fields.get("process_name") or fields.get("executable"),pid=fields.get("pid") or fields.get("event_pid"),parent_pid=fields.get("ppid") or fields.get("event_ppid"),provider=fields.get("provider") or fields.get("channel"),event_type=row.get("event_type"),event_code=fields.get("event_id"),file_path=fields.get("path") or fields.get("target_filename"),_upstream_reference=ref,_upstream_event_id=row.get("event_id"),_time_semantics="occurrence" if basis in {"source_timestamp","source_event_time","event_time","source_time","event_timestamp"} else "upstream:"+str(basis)),None
+                    yield loc, transformed(row,timestamp=stamp,host=context.get("host"),user=fields.get("user") or fields.get("account") or fields.get("username"),source_ip=fields.get("source_ip"),destination_ip=fields.get("destination_ip"),process=fields.get("image") or fields.get("process_name") or fields.get("executable"),pid=fields.get("pid") or fields.get("event_pid"),parent_pid=fields.get("ppid") or fields.get("event_ppid"),provider=fields.get("provider") or fields.get("channel"),event_type=row.get("event_type"),event_code=fields.get("event_id"),file_path=fields.get("path") or fields.get("target_filename"),_upstream_reference=ref,_upstream_event_id=row.get("event_id"),_upstream_export_id=context.get("export_id"),_upstream_network_tokens=[v for v in (fields.get("source_ip"),fields.get("destination_ip"),fields.get("local_address"),fields.get("remote_address")) if isinstance(v,str) and re.fullmatch(r"ip-[a-f0-9]{20}",v)],_time_semantics="occurrence" if basis in {"source_timestamp","source_event_time","event_time","source_time","event_timestamp"} else "upstream:"+str(basis)),None
                 elif adapter=="plaso":
                     stamp=row.get("timestamp")
                     stamp=epoch_micro(stamp) if isinstance(stamp,(int,float)) or (isinstance(stamp,str) and re.fullmatch(r"-?\d+",stamp)) else stamp

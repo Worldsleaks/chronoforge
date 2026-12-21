@@ -36,6 +36,20 @@ def main(argv=None):
     w.add_argument("directory");w.add_argument("--port",type=int,default=0)
     a=sub.add_parser("annotate",help="save a sidecar note/bookmark without modifying evidence")
     a.add_argument("directory");a.add_argument("uid");a.add_argument("--note",default="");a.add_argument("--bookmark",action="store_true")
+    ai=sub.add_parser("ai-export",help="make bounded privacy-minimized AI-ready evidence package")
+    ai.add_argument("directory");ai.add_argument("-o","--output",required=True);scope(ai)
+    ai.add_argument("--max-records",type=int,default=100000);ai.add_argument("--chunk-records",type=int,default=2000)
+    ai.add_argument("--chunk-bytes",type=int,default=2097152);ai.add_argument("--include-identifiers",action="store_true")
+    ai.add_argument("--acknowledge-sensitive",action="store_true")
+    sg=sub.add_parser("sign",help="sign case manifest with an existing Ed25519 PEM private key")
+    sg.add_argument("directory");sg.add_argument("--key",required=True);sg.add_argument("--signature",required=True)
+    vs=sub.add_parser("verify-signature",help="verify against an independently trusted Ed25519 public key")
+    vs.add_argument("directory");vs.add_argument("--key",required=True);vs.add_argument("--signature",required=True)
+    m=sub.add_parser("migrate",help="stream legacy normalized events to schema 1.1 without changing original")
+    m.add_argument("directory");m.add_argument("-o","--output",required=True)
+    ah=sub.add_parser("artifacthog-build",help="verify and import an ArtifactHog 3.18 AI-ready derivative folder")
+    ah.add_argument("directory");ah.add_argument("-o","--output",required=True);ah.add_argument("--case-id",default="artifacthog-case")
+    ah.add_argument("--max-records",type=int,default=1000000);ah.add_argument("--resume",action="store_true")
     opts = parser.parse_args(argv)
     try:
         if opts.command == "build":
@@ -47,6 +61,11 @@ def main(argv=None):
                                                      "skipped_count", "source_count", "correlation_count")}, indent=2))
             print(f"Case bundle: {opts.output}")
             return 2 if summary["status"] != "complete" else 0
+        if opts.command=="artifacthog-build":
+            from .artifacthog import import_artifacthog
+            summary=import_artifacthog(opts.directory,opts.output,opts.case_id,opts.max_records,opts.resume)
+            print(json.dumps({k:summary[k] for k in ("case_id","status","event_count","rejection_count","upstream_derivative")},indent=2))
+            return 2 if summary["status"]!="complete" else 0
         if opts.command in {"query","export"}:
             from .storage import connect,query_events,iter_events
             from .normalize import canonical_json
@@ -66,12 +85,23 @@ def main(argv=None):
         if opts.command=="annotate":
             from .workspace import annotate
             annotate(opts.directory,opts.uid,opts.note,opts.bookmark);return 0
+        if opts.command=="ai-export":
+            from .interoperability import ai_export
+            params={k:getattr(opts,k) for k in ("host","kind","user","provider","ip","start","end","q","uid","group")}
+            result=ai_export(opts.directory,opts.output,params,opts.max_records,opts.chunk_records,opts.chunk_bytes,opts.include_identifiers,opts.acknowledge_sensitive)
+            print(json.dumps(result,indent=2));return 2 if result["status"]!="complete" else 0
+        if opts.command in {"sign","verify-signature","migrate"}:
+            from .interoperability import sign_manifest,verify_signature,migrate_legacy
+            if opts.command=="sign":sign_manifest(opts.directory,opts.key,opts.signature)
+            elif opts.command=="verify-signature":verify_signature(opts.directory,opts.key,opts.signature)
+            else:migrate_legacy(opts.directory,opts.output)
+            print("Completed "+opts.command);return 0
         problems = verify(opts.directory)
         if problems:
             print("\n".join(problems), file=sys.stderr)
             return 1
         print("All expected case output sizes and SHA-256 hashes match the manifest.")
         return 0
-    except (OSError, ValueError, RuntimeError, KeyError, TypeError, sqlite3.Error) as exc:
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, sqlite3.Error, ImportError) as exc:
         print(f"ChronoForge: {exc}", file=sys.stderr)
         return 1

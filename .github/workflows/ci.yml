@@ -16,7 +16,28 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install . tzdata
+      - run: python -m pip install ".[sign,validation]"
       - run: python -m unittest discover -s tests -v
       - run: chronoforge build examples/synthetic --case-id CI -o demo-case
       - run: chronoforge verify demo-case
+  viewer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install .
+      - run: chronoforge build examples/synthetic --case-id UI-CI -o demo-case
+      - run: npm install --no-save playwright@1.62.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/viewer_smoke.cjs demo-case
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: viewer-screenshots
+          path: viewer-*.png
+          if-no-files-found: ignore

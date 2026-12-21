@@ -7,3 +7,10 @@ dist/
 demo-case/
 cases/
 .pytest_cache/
+*.notes.sqlite3
+*.chronoforge-work/
+*.pem
+*.sig
+node_modules/
+package-lock.json
+viewer-*.png

@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 from . import __version__
 from .normalize import normalize,canonical_json
 from .artifact_adapters import records
-from .storage import connect,SCHEMA,insert_event,derive,iter_events,payloads
+from .storage import connect,SCHEMA,insert_event,derive,iter_events,payloads,ns_interval
 from .pipeline import sha256,dump,jsonl,spreadsheet_safe
 
 OUTPUTS={"timeline.jsonl","timeline.csv","correlations.jsonl","process_links.jsonl","rejected.jsonl","summary.json","report.html","case.sqlite3"}
@@ -19,7 +19,7 @@ def bounded(rows,limit=1500,byte_limit=12*1024*1024):
         result.append(row)
     return result
 
-def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,corrections,window,max_records,source_config,resume):
+def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,corrections,window,max_records,source_config,resume,upstream_metadata=None):
     output.parent.mkdir(parents=True,exist_ok=True)
     stage=output.parent/("."+output.name+".chronoforge-work")
     if stage.is_symlink():raise ValueError("work directory is a symlink")
@@ -27,10 +27,10 @@ def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,correctio
     fresh=not stage.exists()
     if fresh:stage.mkdir(mode=0o700)
     dbpath=stage/"case.sqlite3"
-    if dbpath.is_symlink():raise ValueError("work database is a symlink")
+    if dbpath.is_symlink() or any(p.is_symlink() for p in stage.iterdir()):raise ValueError("work directory contains a symlink")
     # Include source file digests and settings in the resume contract.
     inventory=[{"path":label,"sha256":sha256(p),"size_bytes":p.stat().st_size,"adapter":adapter} for p,label,adapter in selected]
-    contract={"version":__version__,"case_id":case_id,"inventory":inventory,"timezone":tz_name,"year":year,"mapping":mapping,"corrections":corrections,"window":window,"max_records":max_records,"source_config":source_config,"skipped":skipped}
+    contract={"version":__version__,"case_id":case_id,"inventory":inventory,"timezone":tz_name,"year":year,"mapping":mapping,"corrections":corrections,"window":window,"max_records":max_records,"source_config":source_config,"skipped":skipped,"upstream_metadata":upstream_metadata}
     db=connect(dbpath)
     published=False
     try:
@@ -52,7 +52,7 @@ def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,correctio
                     source["rejected"]+=1
                     db.execute("INSERT INTO rejects(payload) VALUES(?)",(canonical_json({"path":label,"sha256":source["sha256"],"locator":locator,"scope":scope,"reason":str(reason)[:500]}),))
                 try:
-                    for locator,record,error in records(path,adapter,config.get("syslog_year",year)):
+                    for locator,record,error in records(path,adapter,config.get("syslog_year",year),config.get("adapter_options")):
                         count+=1
                         if count>max_records:raise RuntimeError(f"record limit {max_records} exceeded")
                         try:
@@ -74,15 +74,17 @@ def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,correctio
             return dict(db.execute(f"SELECT {column},count(*) n FROM events WHERE {column} IS NOT NULL GROUP BY {column} ORDER BY n DESC,{column} LIMIT 100"))
         count_events=n("events")
         first,last=db.execute("SELECT min(ts),max(ts) FROM events").fetchone()
-        basis=Counter();semantics=Counter()
+        basis=Counter();semantics=Counter();bins=[0]*36
+        span=max(1,ns_interval(first,last)+1) if first else 1
         for (payload,) in db.execute("SELECT payload FROM events"):
             e=json.loads(payload);basis[e["time_basis"]]+=1;semantics[e["time_semantics"]]+=1
+            i=min(35,max(0,ns_interval(first,e["timestamp_precise_utc"])*36//span));bins[i]+=1
         summary={"schema_version":"1.1","case_id":case_id,"tool_version":__version__,"status":"review_required" if n("rejects") or skipped else "complete",
                  "event_count":count_events,"rejection_count":n("rejects"),"skipped_count":len(skipped),"source_count":len(sources),
                  "correlation_count":n("groups"),"process_link_count":n("links"),"first_utc":first,"last_utc":last,
-                 "hosts":distribution("host"),"event_types":distribution("kind"),"distribution_limit":100,"time_basis":dict(basis),"time_semantics":dict(semantics),
+                 "activity_bins":bins,"hosts":distribution("host"),"event_types":distribution("kind"),"distribution_limit":100,"time_basis":dict(basis),"time_semantics":dict(semantics),
                  "sources":sources,"skipped":skipped,"settings":{"timezone":tz_name,"syslog_year":year,"field_mapping":mapping,"clock_corrections_seconds":corrections,"source_config":source_config,"window_seconds":window},
-                 "interpretation":"Correlations are investigative leads, not proof of causation or compromise."}
+                 "upstream_derivative":upstream_metadata,"interpretation":"Correlations are investigative leads, not proof of causation or compromise."}
         jsonl(stage/"timeline.jsonl",iter_events(db))
         for filename,table,order in [("correlations.jsonl","groups","ts,uid"),("process_links.jsonl","links","uid"),("rejected.jsonl","rejects","id")]:
             jsonl(stage/filename,payloads(db.execute(f"SELECT payload FROM {table} ORDER BY {order}")))

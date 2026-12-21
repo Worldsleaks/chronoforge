@@ -1,18 +1,15 @@
-# Event schema v1.0
+# Event schema v1.1
 
-A line of timeline.jsonl is a JSON object. The timestamp is emitted in fixed-width UTC format with microseconds. The original value is preserved. Unknown optional fields are null, not inferred.
+Machine-readable Draft 2020-12 JSON Schema: src/chronoforge/schemas/event-1.1.json.
 
-- schema_version / event_uid: schema and deterministic SHA-256-based event identifier.
-- timestamp_utc: corrected UTC, used for ordering; observed_utc: UTC before analyst correction.
-- timestamp_original / time_basis / clock_correction_seconds: interpretation and correction evidence.
-- host / user / source_ip / destination_ip: contextual identity fields.
-- process / pid / parent_pid / process_guid / parent_process_guid / command_line: process metadata.
-- event_type / event_code / provider / message / file_path / sha256: activity and evidence metadata.
-- provenance.path / provenance.sha256 / provenance.locator / provenance.adapter: source pointer and source hash.
-- raw: original parsed JSON/CSV object; syslog contains original text; Windows XML includes a reserialized event element (not byte-identical). The original file is authoritative.
+- event_uid is stable SHA-256 of logical source path, source digest and record locator. Original logical input order matters.
+- timestamp_utc / observed_utc are legacy microsecond-compatible fields. timestamp_precise_utc / observed_precise_utc preserve nanoseconds; corrected time, not observed time, orders the timeline. fractional_digits records supplied precision (not clock accuracy).
+- time_basis / time_semantics and clock_correction_seconds distinguish conversion and analyst adjustment from source occurrence, reception or collector observation.
+- host/user/ip/process/event/provider/file metadata are nullable. source_ips, destination_ips preserve multiple valid IPs; scalar field is null if more than one.
+- upstream_reference, upstream_event_id, upstream_export_id and upstream_network_tokens preserve ArtifactHog derivative references without asserting original acquisition integrity. Upstream pseudonyms are scoped to one export and are not literal IPs.
+- provenance.path / sha256 / locator / adapter point to the exact imported bytes and logical record. raw contains original parsed data or adapter projection with original raw row. For binary MFT/PF the locator and preserved numeric FILETIME refer back to the original input; raw is parsed metadata, not original bytes.
+- CSV is a lossy convenience export, escaping formula-sensitive fields; JSONL is authoritative for machine analysis.
+- SQLite contains full event payloads, entity index, groups, links and rejected entries. Output manifest verifies bytes relative to the manifest, not authenticity.
+- `migrate` writes a v1.1 derivative from sealed v1.0 JSONL without rewriting the case; unavailable upstream precision cannot be restored.
 
-The canonical timeline retains all accepted records, including likely duplicates; rejected entries point to the source file and record locator. CSV is a lossy convenience export: raw is omitted and formula-sensitive values are prefixed with an apostrophe. JSONL should be used for precise machine analysis.
-
-Logical source paths are relative to the supplied input argument with an ordinal prefix. SHA-256 binds the input bytes as observed before and after the import. Record locators are logical row numbers (CSV also records physical ending lines), not byte offsets.
-
-The case manifest checks output integrity relative to that manifest; protect or externally sign the manifest separately when authenticity matters.
+JSON Schema checks representation, not evidentiary authenticity. Keep original input files and externally recorded digests separately.

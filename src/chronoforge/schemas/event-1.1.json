@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ChronoForge canonical event 1.1",
+  "type": "object",
+  "required": [
+    "host",
+    "user",
+    "source_ip",
+    "destination_ip",
+    "process",
+    "pid",
+    "parent_pid",
+    "process_guid",
+    "parent_process_guid",
+    "command_line",
+    "event_type",
+    "event_code",
+    "provider",
+    "message",
+    "file_path",
+    "sha256",
+    "upstream_event_id",
+    "schema_version",
+    "event_uid",
+    "timestamp_utc",
+    "timestamp_precise_utc",
+    "observed_utc",
+    "observed_precise_utc",
+    "timestamp_original",
+    "fractional_digits",
+    "time_basis",
+    "time_semantics",
+    "clock_correction_seconds",
+    "source_ips",
+    "destination_ips",
+    "provenance",
+    "upstream_reference",
+    "raw",
+    "upstream_export_id",
+    "upstream_network_tokens"
+  ],
+  "properties": {
+    "host": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "user": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_ip": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "destination_ip": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "process": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "pid": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "parent_pid": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "process_guid": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "parent_process_guid": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "command_line": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "event_type": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "event_code": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "provider": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "message": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "file_path": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sha256": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "upstream_event_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "schema_version": {
+      "const": "1.1"
+    },
+    "event_uid": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "timestamp_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "timestamp_precise_utc": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{9}Z$"
+    },
+    "observed_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "observed_precise_utc": {
+      "type": "string"
+    },
+    "timestamp_original": {
+      "type": "string"
+    },
+    "fractional_digits": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9
+    },
+    "time_basis": {
+      "type": "string"
+    },
+    "time_semantics": {
+      "type": "string"
+    },
+    "clock_correction_seconds": {
+      "type": "integer"
+    },
+    "source_ips": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "destination_ips": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "path",
+        "sha256",
+        "locator",
+        "adapter"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "locator": {
+          "type": "string"
+        },
+        "adapter": {
+          "type": "string"
+        }
+      }
+    },
+    "upstream_reference": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "raw": {
+      "type": "object"
+    },
+    "upstream_export_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "upstream_network_tokens": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^ip-[a-f0-9]{20}$"
+      }
+    }
+  },
+  "additionalProperties": false
+}

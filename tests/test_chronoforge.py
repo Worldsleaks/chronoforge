@@ -147,7 +147,7 @@ class IntegrationTests(unittest.TestCase):
         p = self.root / "inputs"
         p.mkdir()
         (p / "a.jsonl").write_text('{"timestamp":"2026-12-20T08:00:00Z"}\n')
-        (p / "raw.evtx").write_bytes(b"not an XML export")
+        (p / "raw.bin").write_bytes(b"not an XML export")
         out = self.root / "out"
         summary = build([p], out)
         self.assertEqual(summary["skipped_count"], 1)
