@@ -1,0 +1,1 @@
+node=fictional-linux.example type=SYSCALL msg=audit(1767348000.123456789:123): arch=c000003e syscall=59 success=yes pid=123 ppid=1 auid=1000 exe="/usr/bin/example"

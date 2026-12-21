@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 — Enterprise Evidence
+- 17 explicit offline source profiles for enterprise EDR, identity, SIEM, cloud, firewall, HTTP/WAF, auditd and Kubernetes exports.
+- Preserve source record and typed adapter metadata; distinguish source/destination, local/remote and receipt vs occurrence.
+- Device-scoped MDE/Elastic process identifiers, explicit RDP logon observations and existing GUID candidate sequences.
+- Synthetic enterprise export corpus, per-source configuration, vendor references, GUI enterprise details and regression tests.
+
 ## 0.5.1 — Investigation Hardening
 - Verify case bundles before CLI query/export/annotation; atomically publish scoped exports without overwriting existing files.
 - Reject malformed manifests, deeply nested JSON and contradictory case-insensitive field aliases.

@@ -1,0 +1,53 @@
+{
+  "input1/enterprise/mde-process.jsonl": {
+    "adapter": "mde-process"
+  },
+  "input1/enterprise/mde-network.jsonl": {
+    "adapter": "mde-network"
+  },
+  "input1/enterprise/mde-logon.jsonl": {
+    "adapter": "mde-logon"
+  },
+  "input1/enterprise/entra-signin.json": {
+    "adapter": "entra-signin"
+  },
+  "input1/enterprise/entra-audit.jsonl": {
+    "adapter": "entra-audit"
+  },
+  "input1/enterprise/chronicle-udm.jsonl": {
+    "adapter": "chronicle-udm"
+  },
+  "input1/enterprise/arcsight-cef.log": {
+    "adapter": "arcsight-cef"
+  },
+  "input1/enterprise/splunk-json.jsonl": {
+    "adapter": "splunk-json"
+  },
+  "input1/enterprise/elastic-ecs.json": {
+    "adapter": "elastic-ecs"
+  },
+  "input1/enterprise/fortigate.log": {
+    "adapter": "fortigate"
+  },
+  "input1/enterprise/web-access-json.jsonl": {
+    "adapter": "web-access-json"
+  },
+  "input1/enterprise/gcp-http.jsonl": {
+    "adapter": "gcp-http"
+  },
+  "input1/enterprise/aws-cloudtrail.json": {
+    "adapter": "aws-cloudtrail"
+  },
+  "input1/enterprise/azure-activity.json": {
+    "adapter": "azure-activity"
+  },
+  "input1/enterprise/gcp-audit.jsonl": {
+    "adapter": "gcp-audit"
+  },
+  "input1/enterprise/linux-auditd.log": {
+    "adapter": "linux-auditd"
+  },
+  "input1/enterprise/kubernetes-audit.jsonl": {
+    "adapter": "kubernetes-audit"
+  }
+}

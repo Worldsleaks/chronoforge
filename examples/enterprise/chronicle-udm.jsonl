@@ -1,0 +1,1 @@
+{"metadata": {"event_timestamp": {"seconds": "1767348003", "nanos": 123456789}, "event_type": "NETWORK_CONNECTION", "vendor_name": "Synthetic", "product_name": "Test"}, "principal": {"hostname": "fictional-server.example", "ip": ["192.0.2.20", "2001:db8::20"]}, "target": {"hostname": "fictional-service.example", "ip": ["198.51.100.40"]}}

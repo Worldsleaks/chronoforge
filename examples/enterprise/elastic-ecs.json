@@ -1,0 +1,1 @@
+{"hits": {"hits": [{"_source": {"@timestamp": "2026-01-02T10:00:00.123456789Z", "host": {"name": "fictional-endpoint.example", "id": "fixture-ecs"}, "event": {"category": ["process"], "type": ["start"], "action": "process-started"}, "process": {"name": "cmd.exe", "pid": 88, "entity_id": "fixture-88"}, "user": {"name": "alice"}}}]}}

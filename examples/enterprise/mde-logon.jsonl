@@ -1,0 +1,1 @@
+{"Timestamp": "2026-01-02T10:00:02.123456789Z", "DeviceName": "fictional-server.example", "DeviceId": "device-fixture-B", "ActionType": "LogonSuccess", "LogonType": "RemoteInteractive", "AccountDomain": "LAB", "AccountName": "alice", "RemoteIP": "192.0.2.10", "ReportId": 3}

@@ -1,0 +1,1 @@
+{"value": [{"eventTimestamp": "2026-01-02T10:00:00.123456789Z", "operationName": {"value": "Microsoft.Compute/virtualMachines/read"}, "resourceId": "/subscriptions/fixture/resourceGroups/demo/providers/Microsoft.Compute/virtualMachines/fictional", "caller": "alice@example.invalid", "httpRequest": {"clientIpAddress": "192.0.2.10"}, "status": {"value": "Succeeded"}}]}

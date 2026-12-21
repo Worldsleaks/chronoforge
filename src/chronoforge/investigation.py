@@ -139,6 +139,7 @@ class Event:
     correction:int
     logon_type:str|None
     target_object:str|None
+    adapter:str|None
 
     @property
     def host_key(self):return self.host.casefold() if self.host else None
@@ -177,7 +178,7 @@ def feature(row,counters):
                  ips("destination_ips"),val("sha256"),upstream,_bounded(prov.get("path"),counters),
                  val("time_semantics"),val("time_basis"),row.get("clock_correction_seconds",0),
                  _bounded(str(raw["LogonType"]) if isinstance(raw.get("LogonType"),(str,int)) and not isinstance(raw.get("LogonType"),bool) else None,counters),
-                 _bounded(raw.get("TargetObject"),counters))
+                 _bounded(raw.get("TargetObject"),counters),_bounded(prov.get("adapter"),counters))
 
 def load_features(case,scope,max_events):
     where,args=filters(scope)
@@ -209,12 +210,13 @@ def _network(e):
 def _remote(e):
     if not e.chronological:return None
     if e.kind=="ssh_auth_success":return "T1021.004"
+    if e.adapter=="mde-logon" and e.kind=="rdp_auth_success":return "T1021.001"
     if (e.provider or "").casefold()==SECURITY and e.code=="4624" and e.logon_type=="10":
         return "T1021.001"
     return None
 
 def _failure(e):
-    return e.chronological and (e.kind=="ssh_auth_failure" or ((e.provider or "").casefold()==SECURITY and e.code=="4625"))
+    return e.chronological and (e.kind=="ssh_auth_failure" or (e.adapter=="mde-logon" and e.kind=="rdp_auth_failure") or ((e.provider or "").casefold()==SECURITY and e.code=="4625"))
 
 def _mapped(tech,rule,reason,refs):
     name,tactic=TECHNIQUES[tech]
@@ -322,7 +324,7 @@ def sequence_candidates(events,window,chain_window,limit,mapping):
         if not e.host_key or not e.user:continue
         # Source MUST be singular, exact, and present. No matching by
         # username alone across systems or by source/destination confusion.
-        auth_type="ssh" if e.kind in {"ssh_auth_success","ssh_auth_failure"} else "windows-rdp" if e.logon_type=="10" else "windows-other"
+        auth_type="ssh" if e.kind in {"ssh_auth_success","ssh_auth_failure"} else "mde-rdp" if e.adapter=="mde-logon" and e.kind in {"rdp_auth_success","rdp_auth_failure"} else "windows-rdp" if e.logon_type=="10" else "windows-other"
         key=(e.host_key,e.user,e.src[0],auth_type) if len(e.src)==1 else None
         remote=_remote(e)
         failure_list=[]

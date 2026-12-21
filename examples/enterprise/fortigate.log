@@ -1,0 +1,1 @@
+date=2026-01-02 time=10:00:00 eventtime=1767348000123456789 tz="+0000" type="traffic" action="deny" devname="fictional-fw.example" devid="fixture-FG" srcip=192.0.2.10 dstip=198.51.100.40 dstport=443 policyid=3 msg="Synthetic record"

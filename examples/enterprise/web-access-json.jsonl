@@ -1,0 +1,1 @@
+{"timestamp": "2026-01-02T10:00:00.123456789Z", "host": "fictional-proxy.example", "method": "GET", "src_ip": "192.0.2.10", "dst_ip": "198.51.100.40", "status": 403, "path": "/fixture", "action": "blocked"}

@@ -1,0 +1,1 @@
+{"preview": false, "result": {"_time": "1767348000.123456789", "host": "fictional-fw.example", "src": "192.0.2.10", "dest": "198.51.100.40", "action": "allowed", "sourcetype": "synthetic"}}

@@ -9,9 +9,10 @@ import sys
 import tempfile
 import re
 from .adapters import strict_json, records as base_records
+from .enterprise import ADAPTERS as ENTERPRISE_ADAPTERS
 
 UTC = timezone.utc
-ADAPTERS = {"artifacthog", "plaso", "journal", "mft-csv", "prefetch-csv", "chrome-history", "firefox-history", "evtx", "evtx-precise", "mft-native", "prefetch-native"}
+ADAPTERS = {"artifacthog", "plaso", "journal", "mft-csv", "prefetch-csv", "chrome-history", "firefox-history", "evtx", "evtx-precise", "mft-native", "prefetch-native"} | ENTERPRISE_ADAPTERS
 def epoch_micro(value, origin=1970):
     if isinstance(value, bool) or not re.fullmatch(r"-?\d{1,20}", str(value)):
         raise ValueError("adapter requires integer microseconds")
@@ -24,6 +25,9 @@ def read_json_records(path):
     return base_records(path, "json" if path.suffix.lower()==".json" else "jsonl")
 
 def records(path, adapter, year=None, options=None):
+    if adapter in ENTERPRISE_ADAPTERS:
+        from .enterprise import records as enterprise_records
+        yield from enterprise_records(path,adapter);return
     if adapter in {"mft-native","prefetch-native"}:
         from .native import mft_records,prefetch_records
         if adapter=="mft-native":yield from mft_records(path,**(options or {}))

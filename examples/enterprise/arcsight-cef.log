@@ -1,0 +1,1 @@
+CEF:0|Synthetic|Firewall|1|101|Example traffic|5|rt=1767348000000 src=192.0.2.10 dst=198.51.100.40 dvchost=fictional-fw.example msg=example value\=yes

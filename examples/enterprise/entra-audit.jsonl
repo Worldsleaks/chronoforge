@@ -1,0 +1,1 @@
+{"activityDateTime": "2026-01-02T10:00:00.123456789Z", "activityDisplayName": "Update user", "result": "success", "initiatedBy": {"user": {"userPrincipalName": "alice@example.invalid", "id": "fixture-user", "ipAddress": "192.0.2.10"}}, "tenantId": "fixture-tenant"}

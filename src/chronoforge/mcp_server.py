@@ -11,7 +11,9 @@ from .storage import query_events
 
 SAFE_KINDS={"ssh_auth_success","ssh_auth_failure","process_start","process_create","process_creation",
             "network_connection","network_connect","file_create","file_delete","dns_query","logon","logoff",
-            "registry_value_set","service_install","scheduled_task_create","unclassified"}
+            "registry_value_set","service_install","scheduled_task_create","unclassified",
+            "rdp_auth_success","rdp_auth_failure","auth_success","auth_failure","auth_unknown","cloud_auth_success","cloud_auth_failure","cloud_auth_unknown",
+            "identity_audit","cloud_api","firewall_flow","http_request","kubernetes_api","auditd_record","network_connection_failed","network_observation","cef_event","splunk_event","udm_event","ecs_event"}
 SAFE_TIME={"source_record_time","occurrence","artifact_timestamp","collector_time","observation","reception","explicit-offset","assumed-timezone","epoch"}
 UID=re.compile(r"^[a-f0-9]{64}$")
 MAX_RESPONSE=524288

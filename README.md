@@ -8,7 +8,7 @@
 
 ChronoForge brings heterogeneous forensic evidence into a single, indexed UTC timeline. Use it entirely from the command line, open a portable HTML preview, or launch a local interactive investigation workspace. ChronoForge itself performs no cloud API calls, telemetry or external uploads; optional MCP model clients may process authorized tool results.
 
-**Current version: 0.5.1 · Investigation Hardening** · Python 3.10+ · MIT · local/offline
+**Current version: 0.6.0 · Enterprise Evidence** · Python 3.10+ · MIT · local/offline
 
 > Analyst tooling for authorized investigations, not certified forensic acquisition software. Shared identifiers and artifact timestamps are investigative observations, not proof of compromise, attribution or causation.
 
@@ -34,6 +34,16 @@ chronoforge serve advanced-case --compare-case advanced-case
 [Advanced investigation guide](docs/ADVANCED_INVESTIGATION.md) · [Local MCP guide](docs/MCP.md) · [Reproducible synthetic fixture](examples/advanced/incident.jsonl)
 
 All advanced outputs are bounded and evidence-linked, not automated compromise judgments. Reports and analyst metadata remain separate from the sealed case.
+
+## 🏢 Enterprise Evidence
+
+17 explicit offline export adapters include Defender XDR, Entra ID, Google SecOps UDM, ArcSight CEF, Splunk, Elastic ECS, FortiGate, web/WAF JSON, AWS CloudTrail, Azure Activity, GCP Audit/HTTP, Linux auditd and Kubernetes audit. See the [adapter guide and limitations](docs/ENTERPRISE_EVIDENCE.md).
+
+```bash
+chronoforge build examples/enterprise --source-config examples/enterprise-sources.json -o enterprise-case
+chronoforge verify enterprise-case
+chronoforge serve enterprise-case
+```
 
 ## Quick start
 

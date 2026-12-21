@@ -1,0 +1,1 @@
+{"Records": [{"eventTime": "2026-01-02T10:00:00.123456789Z", "eventName": "ListBuckets", "eventSource": "s3.amazonaws.com", "userIdentity": {"arn": "arn:aws:iam::111122223333:user/fictional", "principalId": "FIXTURE"}, "sourceIPAddress": "192.0.2.10", "recipientAccountId": "111122223333", "eventID": "fixture-aws"}]}
