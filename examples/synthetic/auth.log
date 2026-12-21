@@ -1,0 +1,3 @@
+2026-12-20T08:01:00Z lab-linux01 sshd[541]: Failed password for demo from 192.0.2.10 port 43001 ssh2
+2026-12-20T08:01:30Z lab-linux01 sshd[542]: Accepted publickey for demo from 192.0.2.10 port 43002 ssh2
+2026-12-20T08:02:21Z lab-linux01 sshd[542]: pam_unix(sshd:session): session opened for user demo

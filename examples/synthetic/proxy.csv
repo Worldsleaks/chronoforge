@@ -1,0 +1,4 @@
+timestamp,host,event_type,source_ip,destination_ip,message
+2026-12-20T09:03:47+01:00,lab-proxy,proxy_request,192.0.2.10,198.51.100.20,Synthetic proxy request
+2026-12-20T09:04:15+01:00,lab-proxy,proxy_request,192.0.2.10,198.51.100.20,Synthetic proxy response
+2026-12-20T09:08:00+01:00,lab-proxy,proxy_request,192.0.2.11,198.51.100.20,Synthetic unrelated request

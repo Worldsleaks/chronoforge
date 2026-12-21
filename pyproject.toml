@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chronoforge-dfir"
+version = "0.1.0"
+description = "Offline, evidence-first forensic timeline reconstruction."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "ChronoForge contributors"}]
+keywords = ["dfir", "forensics", "timeline", "incident-response"]
+dependencies = []
+
+[project.scripts]
+chronoforge = "chronoforge.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+chronoforge = ["viewer.html"]

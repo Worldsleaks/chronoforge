@@ -1,0 +1,4 @@
+<Events xmlns="http://schemas.microsoft.com/win/2004/08/events/event">
+  <Event><System><Provider Name="Demo-Security"/><EventID>4624</EventID><TimeCreated SystemTime="2026-12-20T08:02:10.0000000Z"/><EventRecordID>1</EventRecordID><Computer>lab-ws01</Computer><Channel>Security</Channel></System><EventData><Data Name="TargetUserName">demo</Data><Data Name="IpAddress">192.0.2.10</Data></EventData></Event>
+  <Event><System><Provider Name="Demo-Security"/><EventID>4634</EventID><TimeCreated SystemTime="2026-12-20T08:10:00.0000000Z"/><EventRecordID>2</EventRecordID><Computer>lab-ws01</Computer><Channel>Security</Channel></System><EventData><Data Name="TargetUserName">demo</Data></EventData></Event>
+</Events>
