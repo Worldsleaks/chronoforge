@@ -91,7 +91,13 @@ class Enterprise096Tests(unittest.TestCase):
     def test_archive_rejects_traversal_links_duplicates_nested(self):
         for i,name in enumerate(("../escape.csv","/absolute.csv","x/../../a.csv","x.zip","C:/evil.csv","x\\y.csv")):
             p=self.root/f"bad{i}.zip"
-            with zipfile.ZipFile(p,"w") as z:z.writestr(name,"data")
+            # ZipInfo normalizes backslashes on Windows before writing. Write
+            # equal-length safe bytes, then patch both on-disk ZIP name fields.
+            with zipfile.ZipFile(p,"w") as z:z.writestr(name.replace("\\","/"),"data")
+            if "\\" in name:
+                data=p.read_bytes();safe=name.replace("\\","/").encode()
+                self.assertEqual(data.count(safe),2)
+                p.write_bytes(data.replace(safe,name.encode()))
             with self.assertRaises(ValueError):build([p],self.root/f"case{i}")
         p=self.root/"link.zip"
         with zipfile.ZipFile(p,"w") as z:

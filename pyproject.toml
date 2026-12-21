@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "chronoforge-dfir"
-version = "0.9.6"
+version = "0.9.7"
 description = "Offline, evidence-first forensic timeline reconstruction."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -28,3 +28,5 @@ evtx-precise = ["evtx>=0.18,<0.19"]
 sign = ["cryptography>=41"]
 validation = ["jsonschema>=4", "tzdata"]
 mcp = ["mcp>=1.12,<2"]
+
+hunt = ["PyYAML>=6,<7"]

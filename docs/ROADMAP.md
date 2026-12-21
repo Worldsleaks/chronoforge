@@ -50,6 +50,9 @@ Exact endpoint and HTTP signature associations across recorded origins, opt-in s
 
 Versions 0.9.4–0.9.6 are delivered together in 0.9.6.
 
+## 0.9.7 — Threat Hunting Workbench · implemented, bounded scope
+Typed bulk IOC search, structured Boolean predicates, reviewed Sigma JSON/optional YAML single-record subset, local saved specifications and evidence pivots across timed and undated records. No full Sigma backend or automated verdicts.
+
 ## 0.10.0 — Performance & Validation · planned
 - Reproducible 1, 5 and 10 million-event campaigns with explicit resource policy.
 - Corpus of positive/negative scenarios, rule metrics and external parser comparison.

@@ -1,0 +1,5 @@
+# Synthetic documentation-range indicators
+ip:192.0.2.1
+cidr:198.51.100.0/24
+domain_suffix:example.test
+url:https://example.test/api

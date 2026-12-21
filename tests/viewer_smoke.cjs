@@ -69,6 +69,18 @@ async function main(){
       await page.getByRole("button",{name:"Cross-source review",exact:true}).click();
       await page.getByRole("heading",{name:"Evidence-linked candidates"}).waitFor();
       await page.screenshot({path:"viewer-multisource.png",fullPage:true});
+      await page.getByRole("button",{name:"Threat hunting",exact:true}).click();
+      await page.getByLabel("Hunt specification (JSON)").fill(JSON.stringify({mode:"ioc",indicators:[{type:"ip",value:"192.0.2.1"}]}));
+      await page.getByRole("button",{name:"Run hunt",exact:true}).click();
+      await page.getByRole("heading",{name:"Hunt evidence",exact:true}).waitFor();
+      check(await page.getByRole("heading",{name:"Hunt evidence",exact:true}).locator("xpath=../..").locator("tbody tr").count()===3,"IOC should match both principal and src asset observations");
+      await page.getByLabel("Hunt name",{exact:true}).fill("synthetic-browser-hunt");
+      await page.getByRole("button",{name:"Save hunt",exact:true}).click();
+      await page.getByText("Saved locally",{exact:true}).waitFor();
+      await page.screenshot({path:"viewer-hunt.png",fullPage:true});
+      await page.getByRole("heading",{name:"Hunt evidence",exact:true}).locator("xpath=../..").locator("tbody button").first().click();
+      await page.getByText("Exact observation pivot active.",{exact:false}).waitFor();
+
 
     }finally{udm.kill()}
   }

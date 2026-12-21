@@ -125,6 +125,9 @@ def make_server(case,port=0,token=None,compare_case=None,custody_ledger=None,tru
                     data=advanced("compare" if kind=="comparison" else "investigate",params,limit)
                     html=render_comparison(data,language) if kind=="comparison" else render_investigation(data,kind=="technical",language)
                     return self.respond(200,{"html":html})
+                if parts.path=="/api/hunt-profiles":
+                    from .review import list_hunts,get_hunt
+                    return self.respond(200,{"spec":get_hunt(primary,params["name"])} if "name" in params else {"hunts":list_hunts(primary)})
                 if parts.path=="/api/profiles":return self.respond(200,{"profiles":list_profiles(primary)})
                 if parts.path=="/api/hypotheses":return self.respond(200,{"hypotheses":list_hypotheses(primary)})
                 if parts.path=="/api/notes":return self.respond(200,{"notes":notes(case)})
@@ -152,12 +155,21 @@ def make_server(case,port=0,token=None,compare_case=None,custody_ledger=None,tru
         def do_POST(self):
             if not self.authenticated() or self.headers.get("Origin")!=f"http://127.0.0.1:{self.server.server_port}":
                 return self.respond(403,{"error":"origin/token denied"})
-            if self.path not in {"/api/notes","/api/profiles","/api/hypotheses","/api/claim-check"}:return self.respond(404,{"error":"not found"})
+            if self.path not in {"/api/notes","/api/profiles","/api/hypotheses","/api/claim-check","/api/hunt","/api/hunt-profiles"}:return self.respond(404,{"error":"not found"})
             try:
                 length=int(self.headers.get("Content-Length","0"))
-                if not 1<=length<=16000:raise ValueError("invalid body length")
-                body=json.loads(self.rfile.read(length));primary.assert_current()
+                if not 1<=length<=(70000 if self.path in {"/api/hunt","/api/hunt-profiles"} else 16000):raise ValueError("invalid body length")
+                from .adapters import strict_json
+                body=strict_json(self.rfile.read(length));primary.assert_current()
                 if not isinstance(body,dict):raise ValueError("JSON object required")
+                if self.path=="/api/hunt":
+                    from .hunting import hunt
+                    cap=body.get("max_scan",50000);limit=body.get("limit",100)
+                    if type(cap) is not int or not 1<=cap<=100000 or type(limit) is not int or not 1<=limit<=200:raise ValueError("workspace hunt bounds outside policy")
+                    return self.respond(200,hunt(primary,body["spec"],cap,limit))
+                if self.path=="/api/hunt-profiles":
+                    from .review import save_hunt
+                    return self.respond(200,save_hunt(primary,body["name"],body["spec"]))
                 if self.path=="/api/claim-check":
                     cap=body.get("max_events",10000)
                     if type(cap) is not int or not 1<=cap<=20000:raise ValueError("workspace claim validation cap: 20000 events")
@@ -166,7 +178,7 @@ def make_server(case,port=0,token=None,compare_case=None,custody_ledger=None,tru
                 elif self.path=="/api/hypotheses":add_hypothesis(primary,body["title"],body["analyst"],body["status"],body.get("support",[]),body.get("contradict",[]),body.get("note",""))
                 else:annotate(primary,body["uid"],body["note"],body.get("bookmark",False))
                 return self.respond(200,{"saved":True})
-            except (ValueError,KeyError,TypeError,sqlite3.Error,OSError,OverflowError) as e:return self.respond(400,{"error":str(e)[:250]})
+            except (ValueError,KeyError,TypeError,sqlite3.Error,OSError,OverflowError,RecursionError) as e:return self.respond(400,{"error":str(e)[:250]})
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
     return server,token
 

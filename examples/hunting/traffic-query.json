@@ -1,0 +1,8 @@
+{
+  "mode": "query",
+  "scope": {"adapter": "web-access-json"},
+  "query": {"all": [
+    {"field":"http_method","op":"eq","value":"GET"},
+    {"field":"http_status","op":"eq","value":403}
+  ]}
+}

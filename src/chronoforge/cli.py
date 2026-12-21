@@ -42,6 +42,14 @@ def main(argv=None):
     ms=sub.add_parser("multisource",help="bounded cross-origin candidate correlation")
     ms.add_argument("directory");scope(ms);ms.add_argument("--policy",type=Path);ms.add_argument("--max-events",type=int,default=50000)
     ms.add_argument("--window-seconds",type=int,default=30);ms.add_argument("--limit",type=int,default=100)
+    hu=sub.add_parser("hunt",help="bulk IOC, structured query and reviewed Sigma subset")
+    hu.add_argument("directory");mode=hu.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--spec",type=Path);mode.add_argument("--saved");mode.add_argument("--ioc-file",type=Path);mode.add_argument("--sigma-rule",type=Path)
+    hu.add_argument("--scope-file",type=Path);hu.add_argument("--field-map",type=Path);hu.add_argument("--confirm-logsource",action="store_true")
+    hu.add_argument("--max-scan",type=int,default=100000);hu.add_argument("--limit",type=int,default=100)
+    hs=sub.add_parser("hunt-save",help="save validated hunt specification in case-bound local sidecar")
+    hs.add_argument("directory");hs.add_argument("name");hs.add_argument("spec",type=Path)
+    hlst=sub.add_parser("hunt-list",help="list saved hunts");hlst.add_argument("directory")
     q=sub.add_parser("query",help="query a sealed SQLite case")
     q.add_argument("directory");scope(q);q.add_argument("--limit",type=int,default=100);q.add_argument("--offset",type=int,default=0)
     x=sub.add_parser("export",help="stream selected events as JSONL")
@@ -131,6 +139,40 @@ def main(argv=None):
             scope_values={k:getattr(opts,k) for k in fields if getattr(opts,k)}
             policy=strict_json(opts.policy.read_text(encoding="utf-8")) if opts.policy else None
             print(json.dumps(correlate(opts.directory,scope_values,policy,opts.max_events,opts.window_seconds,opts.limit),indent=2));return 0
+        if opts.command in {"hunt","hunt-save","hunt-list"}:
+            from .hunting import hunt,MAX_SPEC_BYTES
+            from .review import save_hunt,list_hunts,get_hunt
+            def load_text(path):
+                with path.open("rb") as f:b=f.read(MAX_SPEC_BYTES+1)
+                if len(b)>MAX_SPEC_BYTES:raise ValueError("hunt input exceeds size policy")
+                return b.decode("utf-8-sig")
+            def load_json(path):return strict_json(load_text(path))
+            if opts.command=="hunt-list":result=list_hunts(opts.directory)
+            elif opts.command=="hunt-save":result=save_hunt(opts.directory,opts.name,load_json(opts.spec))
+            else:
+                if opts.saved or opts.spec:
+                    if opts.scope_file or opts.field_map or opts.confirm_logsource:raise ValueError("scope/mapping belong inside saved or JSON specification")
+                    spec=get_hunt(opts.directory,opts.saved) if opts.saved else load_json(opts.spec)
+                elif opts.ioc_file:
+                    if opts.field_map or opts.confirm_logsource:raise ValueError("Sigma options require --sigma-rule")
+                    content=load_text(opts.ioc_file)
+                    if content.lstrip().startswith("["):items=strict_json(content)
+                    else:
+                        items=[]
+                        for line in content.splitlines():
+                            if not line.strip() or line.lstrip().startswith("#"):continue
+                            kind,sep,value=line.strip().partition(":")
+                            if not sep:raise ValueError("IOC lines require type:value")
+                            items.append({"type":kind,"value":value})
+                    spec={"mode":"ioc","indicators":items,"scope":load_json(opts.scope_file) if opts.scope_file else {}}
+                else:
+                    content=load_text(opts.sigma_rule)
+                    spec={"mode":"sigma","rule":strict_json(content) if content.lstrip().startswith("{") else content,
+                          "scope":load_json(opts.scope_file) if opts.scope_file else {},
+                          "field_map":load_json(opts.field_map) if opts.field_map else {},
+                          "logsource_confirmed":opts.confirm_logsource}
+                result=hunt(opts.directory,spec,opts.max_scan,opts.limit)
+            print(json.dumps(result,indent=2));return 0
         if opts.command=="observations":
             from .investigation import CaseView
             from .udm_search import query

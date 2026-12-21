@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.7 — Threat Hunting Workbench
+- Typed bulk IOC hunting across verified timed and undated evidence: IP/CIDR, exact domain, domain suffix, exact URL and MD5/SHA-1/SHA-256. Explicit projected fields and roles; no arbitrary substring IOC or external enrichment.
+- Bounded structured Boolean query language with exact, substring, prefix, suffix, wildcard, CIDR and existence predicates; missing or unsupported values are indeterminate under conservative three-valued logic.
+- Reviewed single-record Sigma JSON and optional YAML subset, explicit logsource scope and field mappings, unsupported conditions/modifiers rejected, bounded wildcard processing.
+- Case-bound saved hunt specifications, CLI and token-protected local workspace with import, results, coverage, evidence pivots and origin distributions.
+- Correct Windows ZIP traversal regression fixture to write the intended unsafe member bytes rather than relying on platform-dependent ZipInfo name normalization.
+
+
 ## 0.9.6 — Multi-Source Correlation
 - Evidence-linked bounded candidate association of exact singleton directed endpoints and HTTP signatures, plus explicitly configured shared request IDs, asset names and accounts in reviewed namespaces.
 - Exclude undated and non-occurrence/collector timestamps; do not promote vendor ingestion IDs, identical copied exports, IP coincidence or repeated rows to proven chains.

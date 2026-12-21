@@ -1,0 +1,11 @@
+title: Synthetic Blocked HTTP Observation
+id: 30000000-0000-4000-8000-000000000097
+status: test
+logsource:
+  category: webserver
+detection:
+  selection:
+    http_method: GET
+    http_status: 403
+  condition: selection
+level: informational

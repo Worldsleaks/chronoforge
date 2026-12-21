@@ -8,7 +8,7 @@
 
 ChronoForge brings heterogeneous forensic evidence into a single, indexed UTC timeline. Use it entirely from the command line, open a portable HTML preview, or launch a local interactive investigation workspace. ChronoForge itself performs no cloud API calls, telemetry or external uploads; optional MCP model clients may process authorized tool results.
 
-**Current version: 0.9.6 · Enterprise Investigation Pack** · Python 3.10+ · MIT · local/offline
+**Current version: 0.9.7 · Threat Hunting Workbench** · Python 3.10+ · MIT · local/offline
 
 > Analyst tooling for authorized investigations, not certified forensic acquisition software. Shared identifiers and artifact timestamps are investigative observations, not proof of compromise, attribution or causation.
 
@@ -58,6 +58,21 @@ chronoforge serve multisource-case
 ```
 
 Reported action classes, HTTP responses and candidate associations are not unique HTTP requests or incident verdicts. Shared trace identifiers, identity and asset namespaces require explicit analyst configuration. See the [enterprise evidence guide](docs/ENTERPRISE_EVIDENCE.md) for precise coverage and limitations.
+
+## 🔎 Threat Hunting Workbench (0.9.7)
+
+Search verified timed and undated records with typed bulk IOC lists (IP, CIDR, domain, domain suffix, URL, MD5, SHA-1, SHA-256), bounded structured predicates and a documented single-record Sigma subset. Every result carries a source locator and an exact evidence citation. The indexed workspace supports importing hunt files, saving local specifications and pivoting from matches to the original evidence.
+
+```bash
+chronoforge hunt multisource-case --ioc-file examples/hunting/iocs.txt
+chronoforge hunt multisource-case --spec examples/hunting/traffic-query.json
+chronoforge hunt-save multisource-case traffic-review examples/hunting/traffic-query.json
+chronoforge hunt multisource-case --saved traffic-review
+# Optional YAML support: python -m pip install ".[hunt]"
+chronoforge hunt multisource-case --sigma-rule examples/hunting/traffic-rule.yml --scope-file examples/hunting/traffic-scope.json --confirm-logsource
+```
+
+Sigma logsource and field mapping require analyst review; unsupported constructs fail closed. No network lookups, executable rule code, automatic verdicts or publication of case evidence. See [Hunting guide](docs/HUNTING.md).
 
 ## 🕸️ Attack Reconstruction
 

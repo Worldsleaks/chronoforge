@@ -69,3 +69,27 @@ def add_hypothesis(case,title,analyst,status,support,contradict,note=""):
 def list_hypotheses(case):
     with _review(case) as db:
         return [] if db is None else [json.loads(p) for (p,) in db.execute("SELECT payload FROM hypotheses ORDER BY rowid DESC LIMIT 1000")]
+
+def save_hunt(case,name,spec):
+    from .hunting import prepare
+    if not isinstance(name,str) or not re.fullmatch(r"[a-zA-Z0-9._-]{1,64}",name):raise ValueError("invalid hunt name")
+    prepare(spec)
+    with _review(case,True) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS hunts (name TEXT PRIMARY KEY, spec TEXT NOT NULL)")
+        if not db.execute("SELECT 1 FROM hunts WHERE name=?",(name,)).fetchone() and db.execute("SELECT count(*) FROM hunts").fetchone()[0]>=1000:
+            raise ValueError("saved hunt count exceeds policy")
+        db.execute("INSERT INTO hunts VALUES(?,?) ON CONFLICT(name) DO UPDATE SET spec=excluded.spec",(name,canonical_json(spec)))
+    return {"name":name,"spec":spec}
+
+def list_hunts(case):
+    with _review(case) as db:
+        if db is None or not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='hunts'").fetchone():return []
+        return [{"name":n,"mode":json.loads(s).get("mode")} for n,s in db.execute("SELECT name,spec FROM hunts ORDER BY name LIMIT 1000")]
+
+def get_hunt(case,name):
+    from .hunting import prepare
+    with _review(case) as db:
+        if db is None or not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='hunts'").fetchone():raise ValueError("unknown saved hunt")
+        row=db.execute("SELECT spec FROM hunts WHERE name=?",(name,)).fetchone()
+        if row is None:raise ValueError("unknown saved hunt")
+        spec=json.loads(row[0]);prepare(spec);return spec
