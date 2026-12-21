@@ -113,10 +113,11 @@ def spreadsheet_safe(value):
     return s
 
 def build(paths, output, case_id="case", tz_name=None, year=None, mapping=None,
-          clock_corrections=None, window=300, max_records=1000000, source_config=None, resume=False, upstream_metadata=None, compact=False, auto_detect=False):
+          clock_corrections=None, window=300, max_records=1000000, source_config=None, resume=False, upstream_metadata=None, compact=False, auto_detect=False, ioc_index=False):
     output = Path(output).absolute()
     if output.exists() or output.is_symlink():
         raise ValueError("output directory already exists; choose a fresh path")
+    if type(ioc_index) is not bool:raise ValueError("ioc_index must be boolean")
     if window < 1 or max_records < 1:
         raise ValueError("window and max-records must be positive")
     if tz_name:
@@ -163,7 +164,7 @@ def build(paths, output, case_id="case", tz_name=None, year=None, mapping=None,
         if unknown:
             raise ValueError("unknown clock correction paths: " + ", ".join(sorted(unknown)))
         from .indexed_build import build_indexed
-        return build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,corrections,window,max_records,source_config,resume,upstream_metadata,compact,archive_sources=archive_sources,auto_detect=auto_detect)
+        return build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,corrections,window,max_records,source_config,resume,upstream_metadata,compact,archive_sources=archive_sources,auto_detect=auto_detect,ioc_index=ioc_index)
 
 def verify(directory):
     directory = Path(directory)

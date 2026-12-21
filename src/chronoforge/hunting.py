@@ -1,5 +1,6 @@
 """Offline bounded IOC and structured single-record hunting. No raw regex/SQL."""
 from collections import Counter, defaultdict
+from itertools import islice
 import hashlib
 import ipaddress
 import re
@@ -319,17 +320,31 @@ def prepare(spec):
         return mode,scope,compile_query(query),rule
     raise ValueError("mode must be ioc, query or sigma")
 
-def hunt(case,spec,max_scan=100000,limit=100):
+def origin_for(p):
+    return p["source"],p["product"] or text_value(p["provider"],512) or p["adapter"]
+
+def evidence_sample(record,p,found,origin):
+    associated=[{"type":k,"value":v,"fields":sorted(fields)} for (k,v),fields in sorted(found.items())] if isinstance(found,dict) else []
+    return {"citation":record.get("citation_id") or "CF:"+record["event_uid"],
+            "timestamp_utc":p["timestamp"],"source":p["source"],"product":str(origin[1])[:512],
+            "kind":p["kind"],"host":text_value(p["host"],512),"loc":record["provenance"]["locator"],
+            "matches":associated[:32],"indicator_matches_omitted":max(0,len(associated)-32)}
+
+def hunt(case,spec,max_scan=100000,limit=100,indexed_full=False):
     if type(max_scan) is not int or not 1<=max_scan<=MAX_SCAN or type(limit) is not int or not 1<=limit<=MAX_RESULT:
         raise ValueError("hunt limits outside policy")
     mode,scope,matcher,rule=prepare(spec)
     view=case_view(case)
+    if type(indexed_full) is not bool:raise ValueError("invalid indexed search policy")
+    if indexed_full:
+        if mode!="ioc":raise ValueError("full exact index supports IOC mode only")
+        from .ioc_index import search
+        return search(view,spec,matcher,scope,limit)
     total=view.summary.get("accepted_record_count",view.summary["event_count"])
     scanned=eligible=matched=unknown=timed=undated=limited_rows=0
     samples=[];hits=Counter();origin_counts=Counter();omitted_origins=0
     with view.open() as db:
-        for record in rows(db):
-            if scanned>=max_scan:break
+        for record in islice(rows(db),max_scan):
             scanned+=1
             p,original,observed,limited=projection(record)
             if not scoped(p,scope):continue
@@ -339,22 +354,17 @@ def hunt(case,spec,max_scan=100000,limit=100):
             if found is None:unknown+=1;continue
             if not found:continue
             matched+=1;timed+=p["time"]=="timed";undated+=p["time"]=="undated"
-            origin=(p["source"],p["product"] or text_value(p["provider"],512) or p["adapter"])
+            origin=origin_for(p)
             if origin in origin_counts or len(origin_counts)<2000:origin_counts[origin]+=1
             else:omitted_origins+=1
-            associated=[]
             if mode=="ioc":
-                for key,fields in sorted(found.items()):
-                    hits[key]+=1;associated.append({"type":key[0],"value":key[1],"fields":sorted(fields)})
+                hits.update(found.keys())
             if len(samples)<limit:
-                citation=record.get("citation_id") or "CF:"+record["event_uid"]
-                samples.append({"citation":citation,"timestamp_utc":p["timestamp"],"source":p["source"],
-                                "product":str(origin[1])[:512],"kind":p["kind"],"host":text_value(p["host"],512),
-                                "loc":record["provenance"]["locator"],"matches":associated[:32],
-                                "indicator_matches_omitted":max(0,len(associated)-32)})
+                samples.append(evidence_sample(record,p,found,origin))
     out={"schema":"chronoforge.hunt/1","case":view.info(),"mode":mode,"scope":scope,
          "spec_sha256":hashlib.sha256(canonical_json(spec).encode()).hexdigest(),"notice":NOTICE,
-         "coverage":{"accepted_records":total,"scanned":scanned,"scan_complete":scanned==total,"eligible":eligible,
+         "strategy":"bounded_scan",
+         "coverage":{"payload_rows_read":scanned,"accepted_records":total,"scanned":scanned,"scan_complete":scanned==total,"eligible":eligible,
                      "unknown_predicate_rows":unknown,"limited_projection_rows":limited_rows,"matched_rows":matched,"timed_matches":timed,"undated_matches":undated,
                      "sample_rows":len(samples),"omitted_match_rows":matched-len(samples),"unrepresented_origin_rows":omitted_origins},
          "origins":[{"source":k[0],"product":k[1],"count":n} for k,n in origin_counts.most_common(100)],"samples":samples}

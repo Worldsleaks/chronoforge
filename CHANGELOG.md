@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0 — Performance & Validation
+- Optional sealed exact-IOC membership index across timed and undated evidence, bounded dictionary caches, integer record references and exact field-role reconstruction from samples.
+- Full-case opt-in through CLI and local workbench, with explicit covered versus decoded payload rows, compatible bounded scan of older cases, and conservative rejection of incompatible search modes.
+- Atomic index construction, source-boundary recovery, SQLite page-cache and disk-backed sort policy, no changes to raw evidence or manifests after sealing.
+- Reproducible sharded synthetic campaigns with disk preflight, separate 1/5/10M membership SQL benchmark, independent labelled IOC/query/Sigma fixtures and cross-platform CI. Full-pipeline results are reported separately from SQL-only measurements.
+
 ## 0.9.7 — Threat Hunting Workbench
 - Typed bulk IOC hunting across verified timed and undated evidence: IP/CIDR, exact domain, domain suffix, exact URL and MD5/SHA-1/SHA-256. Explicit projected fields and roles; no arbitrary substring IOC or external enrichment.
 - Bounded structured Boolean query language with exact, substring, prefix, suffix, wildcard, CIDR and existence predicates; missing or unsupported values are indeterminate under conservative three-valued logic.

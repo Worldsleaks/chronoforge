@@ -8,7 +8,7 @@
 
 ChronoForge brings heterogeneous forensic evidence into a single, indexed UTC timeline. Use it entirely from the command line, open a portable HTML preview, or launch a local interactive investigation workspace. ChronoForge itself performs no cloud API calls, telemetry or external uploads; optional MCP model clients may process authorized tool results.
 
-**Current version: 0.9.7 · Threat Hunting Workbench** · Python 3.10+ · MIT · local/offline
+**Current version: 0.10.0 · Performance & Validation** · Python 3.10+ · MIT · local/offline
 
 > Analyst tooling for authorized investigations, not certified forensic acquisition software. Shared identifiers and artifact timestamps are investigative observations, not proof of compromise, attribution or causation.
 
@@ -73,6 +73,20 @@ chronoforge hunt multisource-case --sigma-rule examples/hunting/traffic-rule.yml
 ```
 
 Sigma logsource and field mapping require analyst review; unsupported constructs fail closed. No network lookups, executable rule code, automatic verdicts or publication of case evidence. See [Hunting guide](docs/HUNTING.md).
+
+## ⚡ Performance & Validation (0.10.0)
+
+Create an optional, compact exact-IOC index inside the sealed case. Searches of IPs, domains, URLs and hashes can cover every accepted timed and undated observation without scanning the raw payloads. The same evidence citation and field roles are reconstructed from the original sampled records.
+
+```bash
+chronoforge build examples/udm-search/search.csv --source-config examples/udm-search-sources.json --compact --ioc-index -o indexed-case
+chronoforge hunt indexed-case --ioc-file examples/hunting/exact-iocs.txt --indexed-full
+chronoforge serve indexed-case
+```
+
+The full-index path is explicit: exact IOCs only, no scope, CIDR or domain suffix. Existing cases retain bounded hunting without migration. No raw-data duplication or lookup services; the index adds build time and disk usage. Coverage is limited to accepted, projected records and does not prove absence of malicious activity.
+
+Local synthetic validation: see the [performance report](docs/PERFORMANCE.md), [labelled hunting corpus](validation/hunting_corpus.py) and [benchmark campaign](benchmarks/campaign.py).
 
 ## 🕸️ Attack Reconstruction
 
@@ -241,6 +255,11 @@ python -m pip install ".[evtx,evtx-precise]" dissect.util==3.24 dissect.ntfs==3.
 python validation/replay_public.py --download
 # Large synthetic build: allow several GB of temporary storage
 python benchmarks/run.py --records 1100000 --work-dir benchmark-work
+# Plan (no evidence generated), then explicitly execute selected sizes:
+python benchmarks/campaign.py
+python benchmarks/campaign.py --sizes 1000000 --execute --work-dir benchmark-work
+python benchmarks/index_kernel.py --work-dir benchmark-work
+python validation/hunting_corpus.py
 ```
 
 See [validation](docs/VALIDATION.md), [schema](docs/SCHEMA.md), [changelog](CHANGELOG.md), [roadmap](docs/ROADMAP.md) and [security](SECURITY.md). CI covers Windows, Linux and macOS. Public-fixture replay is a separate explicit validation task; fixture bytes are never bundled or uploaded. All bundled evidence is fictional with documentation IP ranges. There are no corporate data, credentials, or acquisition dumps in this repository.

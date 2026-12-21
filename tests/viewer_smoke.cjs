@@ -74,6 +74,11 @@ async function main(){
       await page.getByRole("button",{name:"Run hunt",exact:true}).click();
       await page.getByRole("heading",{name:"Hunt evidence",exact:true}).waitFor();
       check(await page.getByRole("heading",{name:"Hunt evidence",exact:true}).locator("xpath=../..").locator("tbody tr").count()===3,"IOC should match both principal and src asset observations");
+      await page.getByLabel("Full exact-IOC index (no scope, CIDR or suffix)").check();
+      await page.getByRole("button",{name:"Run hunt",exact:true}).click();
+      await page.getByText("Strategy: sealed_exact_index", {exact:false}).waitFor();
+      check(await page.getByRole("heading",{name:"Hunt evidence",exact:true}).locator("xpath=../..").locator("tbody tr").count()===3,"sealed index must preserve hunt evidence");
+      await page.getByLabel("Full exact-IOC index (no scope, CIDR or suffix)").uncheck();
       await page.getByLabel("Hunt name",{exact:true}).fill("synthetic-browser-hunt");
       await page.getByRole("button",{name:"Save hunt",exact:true}).click();
       await page.getByText("Saved locally",{exact:true}).waitFor();

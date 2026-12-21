@@ -1,0 +1,4 @@
+# Fictional documentation IPs and exact indicators only
+ip:192.0.2.1
+ip:2001:db8::1
+domain:example.test

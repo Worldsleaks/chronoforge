@@ -21,6 +21,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install ".[sign,validation,hunt]"
       - run: python -m unittest discover -s tests -v
+      - run: python validation/hunting_corpus.py
       - run: chronoforge build examples/synthetic --case-id CI -o demo-case
       - run: chronoforge verify demo-case
       - run: chronoforge build examples/enterprise --source-config examples/enterprise-sources.json -o enterprise-case
@@ -42,7 +43,7 @@ jobs:
       - run: npm install --no-save playwright@1.62.1
       - run: npx playwright install --with-deps chromium
       - run: chronoforge build examples/enterprise --source-config examples/enterprise-sources.json -o enterprise-case
-      - run: chronoforge build examples/udm-search/search.csv --source-config examples/udm-search-sources.json --compact -o udm-case || test $? -eq 2
+      - run: chronoforge build examples/udm-search/search.csv --source-config examples/udm-search-sources.json --compact --ioc-index -o udm-case || test $? -eq 2
       - run: chronoforge verify udm-case
       - run: chronoforge build examples/multisource --source-config examples/multisource-sources.json --compact -o multisource-case
       - run: chronoforge verify multisource-case

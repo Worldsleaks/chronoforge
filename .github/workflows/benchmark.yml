@@ -1,20 +1,50 @@
-name: Million-event benchmark
+name: Synthetic performance campaign
 on:
   workflow_dispatch:
+    inputs:
+      size:
+        description: Full pipeline workload (larger cases require enough runner disk)
+        type: choice
+        options:
+          - '100000'
+          - '1000000'
+          - '5000000'
+          - '10000000'
+        default: '1000000'
 permissions:
   contents: read
 jobs:
-  benchmark:
+  campaign:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 180
+    env:
+      SIZE: ${{ inputs.size }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python -m pip install .
-      - run: python benchmarks/run.py --records 1100000 --work-dir "${{ runner.temp }}/chronoforge-benchmark" > benchmark.json
+      - run: python benchmarks/campaign.py --sizes "$SIZE" --execute --work-dir "${{ runner.temp }}/chronoforge-benchmark" --report campaign.json
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: million-event-benchmark
-          path: benchmark.json
+          name: full-pipeline-campaign
+          path: campaign.json
+          if-no-files-found: warn
+  index-kernel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install .
+      - run: python benchmarks/index_kernel.py --work-dir "${{ runner.temp }}/chronoforge-kernel" --report index-kernel.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-ioc-membership-kernel
+          path: index-kernel.json
+          if-no-files-found: warn

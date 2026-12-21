@@ -90,3 +90,14 @@ Local suites: 51 tests at 0.5.1, 54 at 0.6.0 and 59 at 0.7.0. The 17-source fict
 ## 0.9.0 Forensic Case Management
 
 67 tests passed locally, including two separate Ed25519 signing keys, case binding, exact signed references, changed statement detection, rollback detection with an external checkpoint, unanchored suffix disclosure, package signature re-verification, and refusal to write inside the sealed case. The signed journal is not a trusted acquisition or legal custody authority.
+
+
+## 0.10.0 performance and rule semantics
+
+The new [performance report](PERFORMANCE.md) separates full sealed-case
+validation and SQL membership-kernel measurements. The synthetic labelled
+hunting corpus exercises exact IOC scan/index parity, false substring matches,
+structured predicates and reviewed Sigma conditions with unknown-field cases;
+its metrics are rule-semantic regression checks, not clinical or operational
+incident-detection accuracy. The public external native-parser replay remains
+a distinct pinned CI job.

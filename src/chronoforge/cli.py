@@ -23,6 +23,7 @@ def main(argv=None):
     b.add_argument("--window-seconds", type=int, default=300)
     b.add_argument("--max-records", type=int, default=1000000)
     b.add_argument("--compact",action="store_true",help="omit duplicate full timeline CSV/JSONL; complete raw records remain in SQLite")
+    b.add_argument("--ioc-index",action="store_true",help="build optional sealed exact IOC index for full-case hunting")
     b.add_argument("--auto-detect",action="store_true",help="opt in to unique enterprise header signatures")
     b.add_argument("--resume",action="store_true",help="resume a matching incomplete work directory")
     v = sub.add_parser("verify", help="verify case output sizes and hashes against manifest")
@@ -47,6 +48,7 @@ def main(argv=None):
     mode.add_argument("--spec",type=Path);mode.add_argument("--saved");mode.add_argument("--ioc-file",type=Path);mode.add_argument("--sigma-rule",type=Path)
     hu.add_argument("--scope-file",type=Path);hu.add_argument("--field-map",type=Path);hu.add_argument("--confirm-logsource",action="store_true")
     hu.add_argument("--max-scan",type=int,default=100000);hu.add_argument("--limit",type=int,default=100)
+    hu.add_argument("--indexed-full",action="store_true",help="search complete sealed exact IOC index, not bounded scan")
     hs=sub.add_parser("hunt-save",help="save validated hunt specification in case-bound local sidecar")
     hs.add_argument("directory");hs.add_argument("name");hs.add_argument("spec",type=Path)
     hlst=sub.add_parser("hunt-list",help="list saved hunts");hlst.add_argument("directory")
@@ -116,7 +118,7 @@ def main(argv=None):
             summary = build(opts.inputs, opts.output, opts.case_id, opts.timezone, opts.syslog_year,
                             strict_json(opts.mapping.read_text(encoding="utf-8")) if opts.mapping else None,
                             strict_json(opts.clock_corrections.read_text(encoding="utf-8")) if opts.clock_corrections else None,
-                            opts.window_seconds, opts.max_records, strict_json(opts.source_config.read_text(encoding="utf-8")) if opts.source_config else None, opts.resume, compact=opts.compact, auto_detect=opts.auto_detect)
+                            opts.window_seconds, opts.max_records, strict_json(opts.source_config.read_text(encoding="utf-8")) if opts.source_config else None, opts.resume, compact=opts.compact, auto_detect=opts.auto_detect, ioc_index=opts.ioc_index)
             print(json.dumps({k: summary[k] for k in ("case_id", "status", "event_count", "undated_observation_count", "rejection_count",
                                                      "skipped_count", "source_count", "correlation_count")}, indent=2))
             print(f"Case bundle: {opts.output}")
@@ -171,7 +173,7 @@ def main(argv=None):
                           "scope":load_json(opts.scope_file) if opts.scope_file else {},
                           "field_map":load_json(opts.field_map) if opts.field_map else {},
                           "logsource_confirmed":opts.confirm_logsource}
-                result=hunt(opts.directory,spec,opts.max_scan,opts.limit)
+                result=hunt(opts.directory,spec,opts.max_scan,opts.limit,indexed_full=opts.indexed_full)
             print(json.dumps(result,indent=2));return 0
         if opts.command=="observations":
             from .investigation import CaseView

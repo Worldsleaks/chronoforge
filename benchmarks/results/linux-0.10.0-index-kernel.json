@@ -1,0 +1,93 @@
+{
+  "version": "0.10.0",
+  "scope": "synthetic membership SQL only; excludes evidence ingestion, verification, origin aggregation and payload retrieval",
+  "results": [
+    {
+      "records": 1000000,
+      "memberships": 1000100,
+      "status": "verified_counts",
+      "insert_seconds": 0.665788,
+      "database_bytes": 10297344,
+      "queries": [
+        {
+          "query": "rare",
+          "matches": 100,
+          "seconds": 0.000166
+        },
+        {
+          "query": "common",
+          "matches": 1000000,
+          "seconds": 0.166026
+        },
+        {
+          "query": "absent",
+          "matches": 0,
+          "seconds": 0.000184
+        },
+        {
+          "query": "overlap_union",
+          "matches": 1000000,
+          "seconds": 0.253459
+        }
+      ]
+    },
+    {
+      "records": 5000000,
+      "memberships": 5000500,
+      "status": "verified_counts",
+      "insert_seconds": 4.074905,
+      "database_bytes": 51515392,
+      "queries": [
+        {
+          "query": "rare",
+          "matches": 500,
+          "seconds": 0.000218
+        },
+        {
+          "query": "common",
+          "matches": 5000000,
+          "seconds": 0.854894
+        },
+        {
+          "query": "absent",
+          "matches": 0,
+          "seconds": 0.000179
+        },
+        {
+          "query": "overlap_union",
+          "matches": 5000000,
+          "seconds": 1.662003
+        }
+      ]
+    },
+    {
+      "records": 10000000,
+      "memberships": 10001000,
+      "status": "verified_counts",
+      "insert_seconds": 8.69688,
+      "database_bytes": 102748160,
+      "queries": [
+        {
+          "query": "rare",
+          "matches": 1000,
+          "seconds": 0.000253
+        },
+        {
+          "query": "common",
+          "matches": 10000000,
+          "seconds": 1.66208
+        },
+        {
+          "query": "absent",
+          "matches": 0,
+          "seconds": 0.000179
+        },
+        {
+          "query": "overlap_union",
+          "matches": 10000000,
+          "seconds": 3.316681
+        }
+      ]
+    }
+  ]
+}

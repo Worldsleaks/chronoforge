@@ -37,6 +37,9 @@ def connect(path,readonly=False):
         db=sqlite3.connect(path)
         db.execute("PRAGMA journal_mode=DELETE")
         db.execute("PRAGMA synchronous=FULL")
+    # Bounded page cache per connection; large sorts spill to disk.
+    db.execute("PRAGMA cache_size=-8192")
+    db.execute("PRAGMA temp_store=FILE")
     return db
 
 def payloads(cursor):

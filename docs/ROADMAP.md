@@ -53,10 +53,11 @@ Versions 0.9.4–0.9.6 are delivered together in 0.9.6.
 ## 0.9.7 — Threat Hunting Workbench · implemented, bounded scope
 Typed bulk IOC search, structured Boolean predicates, reviewed Sigma JSON/optional YAML single-record subset, local saved specifications and evidence pivots across timed and undated records. No full Sigma backend or automated verdicts.
 
-## 0.10.0 — Performance & Validation · planned
-- Reproducible 1, 5 and 10 million-event campaigns with explicit resource policy.
-- Corpus of positive/negative scenarios, rule metrics and external parser comparison.
-- Indexed search improvements if benchmark justified.
+## 0.10.0 — Performance & Validation · implemented, measured and bounded
+- Optional sealed exact IOC index, full-case CLI/workbench search, compatibility with existing cases, bounded page/dictionary caches and source-boundary recovery.
+- Reproducible sharded 1, 5 and 10 million-event campaign, explicit disk preflight, independent membership-kernel benchmark and published measurements. Full-pipeline completion is tracked per size; SQL-only runs are not end-to-end validations.
+- Labelled fictional positive/negative/unknown IOC, structured query and Sigma scenarios, precision/recall/F1 on fixture semantics only; independent public native parser replay remains in CI.
+- Pending: full-pipeline validation at all larger sizes, richer real-export profiles, index-aware scopes/CIDR/domain suffixes and representative enterprise detection-quality assessment.
 
 ## 1.0.0 — Professional DFIR Platform · planned
 - Stable schemas/API, release installers, threat model and security audit.

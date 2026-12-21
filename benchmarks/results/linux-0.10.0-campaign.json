@@ -1,0 +1,123 @@
+{
+  "version": "0.10.0",
+  "results": [
+    {
+      "records": 100000,
+      "status": "verified",
+      "fixture": "synthetic-network-v1",
+      "shards": 1,
+      "generation_seconds": 0.401827,
+      "build_seconds": 20.2591,
+      "verification_seconds": 0.23435,
+      "records_per_second": 4936,
+      "peak_rss_bytes": 83927040,
+      "input_bytes": 9520280,
+      "case_bytes": 227650610,
+      "index": {
+        "version": "chronoforge.exact-ioc/1",
+        "complete": true,
+        "accepted_records": 100000,
+        "limited_projection_rows": 0,
+        "records_with_iocs": 80010,
+        "memberships": 80010,
+        "distinct_indicators": 2
+      },
+      "queries": [
+        {
+          "query": "rare",
+          "matches": 10,
+          "payload_rows_read": 10,
+          "seconds": 0.002216
+        },
+        {
+          "query": "common",
+          "matches": 80000,
+          "payload_rows_read": 20,
+          "seconds": 0.086776
+        },
+        {
+          "query": "absent",
+          "matches": 0,
+          "payload_rows_read": 0,
+          "seconds": 0.000674
+        },
+        {
+          "query": "union",
+          "matches": 80010,
+          "payload_rows_read": 20,
+          "seconds": 0.119654
+        }
+      ],
+      "scan_parity": {
+        "scan_seconds": 3.942832,
+        "exact_index_seconds": 0.002216,
+        "same_samples_and_counts": true
+      }
+    },
+    {
+      "records": 1000000,
+      "status": "verified",
+      "fixture": "synthetic-network-v1",
+      "shards": 10,
+      "generation_seconds": 4.789589,
+      "build_seconds": 258.196155,
+      "verification_seconds": 2.087796,
+      "records_per_second": 3873,
+      "peak_rss_bytes": 132644864,
+      "input_bytes": 95202800,
+      "case_bytes": 2217965605,
+      "index": {
+        "version": "chronoforge.exact-ioc/1",
+        "complete": true,
+        "accepted_records": 1000000,
+        "limited_projection_rows": 0,
+        "records_with_iocs": 800100,
+        "memberships": 800100,
+        "distinct_indicators": 2
+      },
+      "queries": [
+        {
+          "query": "rare",
+          "matches": 100,
+          "payload_rows_read": 20,
+          "seconds": 0.005266
+        },
+        {
+          "query": "common",
+          "matches": 800000,
+          "payload_rows_read": 20,
+          "seconds": 1.025062
+        },
+        {
+          "query": "absent",
+          "matches": 0,
+          "payload_rows_read": 0,
+          "seconds": 0.000929
+        },
+        {
+          "query": "union",
+          "matches": 800100,
+          "payload_rows_read": 20,
+          "seconds": 1.792104
+        }
+      ],
+      "scan_parity": {
+        "scan_seconds": 38.432071,
+        "exact_index_seconds": 0.005266,
+        "same_samples_and_counts": true
+      }
+    },
+    {
+      "records": 5000000,
+      "status": "skipped_insufficient_disk",
+      "available_bytes": 5224534016,
+      "required_bytes": 15536870912
+    },
+    {
+      "records": 10000000,
+      "status": "skipped_insufficient_disk",
+      "available_bytes": 5224534016,
+      "required_bytes": 30536870912
+    }
+  ]
+}

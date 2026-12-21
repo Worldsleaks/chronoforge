@@ -166,7 +166,7 @@ def make_server(case,port=0,token=None,compare_case=None,custody_ledger=None,tru
                     from .hunting import hunt
                     cap=body.get("max_scan",50000);limit=body.get("limit",100)
                     if type(cap) is not int or not 1<=cap<=100000 or type(limit) is not int or not 1<=limit<=200:raise ValueError("workspace hunt bounds outside policy")
-                    return self.respond(200,hunt(primary,body["spec"],cap,limit))
+                    return self.respond(200,hunt(primary,body["spec"],cap,limit,indexed_full=body.get("indexed_full",False)))
                 if self.path=="/api/hunt-profiles":
                     from .review import save_hunt
                     return self.respond(200,save_hunt(primary,body["name"],body["spec"]))

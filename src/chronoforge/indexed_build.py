@@ -21,7 +21,7 @@ def bounded(rows,limit=1500,byte_limit=12*1024*1024):
         result.append(row)
     return result
 
-def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,corrections,window,max_records,source_config,resume,upstream_metadata=None,compact=False,archive_sources=None,auto_detect=False):
+def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,corrections,window,max_records,source_config,resume,upstream_metadata=None,compact=False,archive_sources=None,auto_detect=False,ioc_index=False):
     output.parent.mkdir(parents=True,exist_ok=True)
     stage=output.parent/("."+output.name+".chronoforge-work")
     if stage.is_symlink():raise ValueError("work directory is a symlink")
@@ -33,7 +33,7 @@ def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,correctio
     archive_sources=archive_sources or {}
     # Include source file digests and settings in the resume contract.
     inventory=[{"path":label,"sha256":sha256(p),"size_bytes":p.stat().st_size,"adapter":adapter,**({"archive":archive_sources[label][1]} if label in archive_sources else {})} for p,label,adapter in selected]
-    contract={"version":__version__,"case_id":case_id,"inventory":inventory,"timezone":tz_name,"year":year,"mapping":mapping,"corrections":corrections,"window":window,"max_records":max_records,"source_config":source_config,"skipped":skipped,"upstream_metadata":upstream_metadata,"compact":bool(compact),"auto_detect":auto_detect}
+    contract={"version":__version__,"case_id":case_id,"inventory":inventory,"timezone":tz_name,"year":year,"mapping":mapping,"corrections":corrections,"window":window,"max_records":max_records,"source_config":source_config,"skipped":skipped,"upstream_metadata":upstream_metadata,"compact":bool(compact),"auto_detect":auto_detect,"ioc_index":bool(ioc_index)}
     db=connect(dbpath)
     published=False
     try:
@@ -81,6 +81,11 @@ def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,correctio
             if archive.is_symlink() or archive.stat().st_size!=info["size_bytes"] or sha256(archive)!=info["sha256"]:
                 raise RuntimeError("archive changed during acquisition")
         derivation=derive(db,window)
+        hunt_index=None
+        if ioc_index:
+            from .ioc_index import build_index
+            hunt_index=build_index(db)
+        db.execute("PRAGMA optimize")
         sources=list(payloads(db.execute("SELECT payload FROM sources ORDER BY path")))
         def n(table):return db.execute("SELECT count(*) FROM "+table).fetchone()[0]
         def distribution(column):
@@ -98,6 +103,9 @@ def build_indexed(selected,skipped,output,case_id,tz_name,year,mapping,correctio
                  "activity_bins":bins,"hosts":distribution("host"),"event_types":distribution("kind"),"distribution_limit":100,"time_basis":dict(basis),"time_semantics":dict(semantics),
                  "sources":sources,"skipped":skipped,"settings":{"timezone":tz_name,"syslog_year":year,"field_mapping":mapping,"clock_corrections_seconds":corrections,"source_config":source_config,"window_seconds":window,"auto_detect":auto_detect},
                  "upstream_derivative":upstream_metadata,"interpretation":"Correlations are investigative leads, not proof of causation or compromise."}
+        if hunt_index is not None:
+            if hunt_index["accepted_records"]!=summary["accepted_record_count"]:raise RuntimeError("IOC index coverage mismatch")
+            summary["hunt_index"]=hunt_index
         if not compact:jsonl(stage/"timeline.jsonl",iter_events(db))
         for filename,table,order in [("correlations.jsonl","groups","ts,uid"),("process_links.jsonl","links","uid"),("rejected.jsonl","rejects","id")]:
             jsonl(stage/filename,payloads(db.execute(f"SELECT payload FROM {table} ORDER BY {order}")))
