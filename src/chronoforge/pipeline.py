@@ -10,7 +10,8 @@ import shutil
 import xml.etree.ElementTree as ET
 from zoneinfo import ZoneInfo
 from . import __version__
-from .adapters import FORMATS, records
+from .adapters import FORMATS
+from .artifact_adapters import ADAPTERS, records
 from .normalize import ALIASES, canonical_json, normalize
 from .correlate import correlate, process_links
 
@@ -32,7 +33,8 @@ def jsonl(path, rows):
         for row in rows:
             f.write(canonical_json(row) + "\n")
 
-def find_inputs(paths, output):
+def find_inputs(paths, output, source_config=None):
+    source_config = source_config or {}
     selected, skipped, seen = [], [], set()
     for i, supplied in enumerate(paths, 1):
         p = Path(supplied)
@@ -56,7 +58,7 @@ def find_inputs(paths, output):
             if not path.is_file():
                 skipped.append({"path": label, "reason": "not regular file"})
                 continue
-            adapter = FORMATS.get(path.suffix.lower())
+            adapter = source_config.get(label, {}).get("adapter") or FORMATS.get(path.suffix.lower())
             if not adapter:
                 skipped.append({"path": label, "reason": "unsupported format"})
                 continue
@@ -80,7 +82,7 @@ def spreadsheet_safe(value):
     return s
 
 def build(paths, output, case_id="case", tz_name=None, year=None, mapping=None,
-          clock_corrections=None, window=300, max_records=50000):
+          clock_corrections=None, window=300, max_records=50000, source_config=None):
     output = Path(output).absolute()
     if output.exists() or output.is_symlink():
         raise ValueError("output directory already exists; choose a fresh path")
@@ -94,24 +96,40 @@ def build(paths, output, case_id="case", tz_name=None, year=None, mapping=None,
     corrections = clock_corrections or {}
     if not isinstance(corrections, dict) or any(not isinstance(v, int) or isinstance(v, bool) or abs(v) > 86400 for v in corrections.values()):
         raise ValueError("clock corrections must be integer seconds within +/-86400")
-    selected, skipped = find_inputs(paths, output)
+    source_config = source_config or {}
+    if not isinstance(source_config,dict):
+        raise ValueError("source configuration must be an object")
+    for label, config in source_config.items():
+        if not isinstance(config,dict) or set(config)-{"adapter","timezone","mapping","syslog_year","clock_offset"}:
+            raise ValueError("invalid source config: "+label)
+        if config.get("adapter") and config["adapter"] not in ADAPTERS | set(FORMATS.values()):
+            raise ValueError("unknown source adapter: "+str(config["adapter"]))
+        if config.get("timezone"): ZoneInfo(config["timezone"])
+        if "clock_offset" in config and (type(config["clock_offset"]) is not int or abs(config["clock_offset"])>86400):
+            raise ValueError("invalid per-source clock offset")
+        if "mapping" in config and (not isinstance(config["mapping"],dict) or any(k not in ALIASES or not isinstance(v,str) or not v for k,v in config["mapping"].items())):
+            raise ValueError("invalid per-source mapping")
+    selected, skipped = find_inputs(paths, output, source_config)
+    if set(source_config)-{label for _,label,_ in selected}:
+        raise ValueError("source config contains unknown logical paths")
     unknown = set(corrections) - {label for _, label, _ in selected}
     if unknown:
         raise ValueError("unknown clock correction paths: " + ", ".join(sorted(unknown)))
     sources, events, rejected = [], [], []
     count = 0
     for path, label, adapter in selected:
+        config=source_config.get(label,{})
         source = {"path": label, "sha256": sha256(path), "size_bytes": path.stat().st_size,
                   "adapter": adapter, "accepted": 0, "rejected": 0, "status": "complete"}
         try:
-            for locator, record, error in records(path, adapter, year):
+            for locator, record, error in records(path, adapter, config.get("syslog_year",year)):
                 count += 1
                 if count > max_records:
                     raise RuntimeError(f"record limit {max_records} exceeded; split your inputs or increase --max-records")
                 try:
                     if error:
                         raise ValueError(error)
-                    event = normalize(record, source, locator, tz_name, mapping, corrections.get(label, 0))
+                    event = normalize(record, source, locator, config.get("timezone",tz_name), {**mapping,**config.get("mapping",{})}, config.get("clock_offset",corrections.get(label,0)))
                     events.append(event)
                     source["accepted"] += 1
                 except (ValueError, TypeError, OverflowError) as exc:
@@ -126,7 +144,7 @@ def build(paths, output, case_id="case", tz_name=None, year=None, mapping=None,
         if sha256(path) != source["sha256"] or path.stat().st_size != source["size_bytes"]:
             raise RuntimeError(f"input changed during acquisition: {label}; discard this run")
         sources.append(source)
-    events.sort(key=lambda e: (e["timestamp_utc"], e["event_uid"]))
+    events.sort(key=lambda e: (e["timestamp_precise_utc"], e["event_uid"]))
     correlations = correlate(events, window)
     links = process_links(events)
     summary = {
@@ -142,7 +160,7 @@ def build(paths, output, case_id="case", tz_name=None, year=None, mapping=None,
         "time_basis": dict(Counter(e["time_basis"] for e in events)),
         "sources": sources, "skipped": skipped,
         "settings": {"timezone": tz_name, "syslog_year": year, "field_mapping": mapping,
-                     "clock_corrections_seconds": corrections, "window_seconds": window},
+                     "clock_corrections_seconds": corrections, "source_config":source_config, "window_seconds": window},
         "interpretation": "Correlations are investigative leads, not evidence of compromise or causal relationships.",
     }
     output.parent.mkdir(parents=True, exist_ok=True)

@@ -10,13 +10,13 @@ UTC = timezone.utc
 
 ALIASES = {
     "timestamp": ("timestamp", "time", "datetime", "@timestamp", "event_time", "TimeCreated", "UtcTime", "TimeGenerated", "metadata.event_timestamp", "timestamp_utc"),
-    "host": ("host", "hostname", "computer", "ComputerName", "device_name", "principal.hostname", "DeviceName"),
-    "user": ("user", "username", "TargetUserName", "SubjectUserName", "AccountName", "principal.user.userid", "User"),
+    "host": ("host", "hostname", "computer", "ComputerName", "device_name", "principal.hostname", "DeviceName", "computer_name"),
+    "user": ("user", "username", "TargetUserName", "SubjectUserName", "AccountName", "principal.user.userid", "User", "account"),
     "source_ip": ("source_ip", "src_ip", "SourceIp", "IpAddress", "RemoteIP", "principal.ip"),
     "destination_ip": ("destination_ip", "dst_ip", "DestinationIp", "target.ip"),
-    "process": ("process", "image", "Image", "NewProcessName", "FileName", "process_name", "principal.process.file.full_path"),
+    "process": ("process", "image", "Image", "NewProcessName", "FileName", "process_name", "principal.process.file.full_path", "process_name", "executable"),
     "pid": ("pid", "ProcessId", "NewProcessId", "process_id"),
-    "parent_pid": ("parent_pid", "ParentProcessId", "CreatorProcessId"),
+    "parent_pid": ("parent_pid", "ParentProcessId", "CreatorProcessId", "ppid"),
     "process_guid": ("process_guid", "ProcessGuid"),
     "parent_process_guid": ("parent_process_guid", "ParentProcessGuid"),
     "command_line": ("command_line", "CommandLine", "ProcessCommandLine"),
@@ -101,21 +101,44 @@ def address(value):
     except ValueError:
         return None
 
+def precise_timestamp(value, tz_name=None):
+    """Preserve up to nine fractional digits while keeping legacy microsecond field."""
+    if not isinstance(value, str):
+        raise ValueError("timestamp must be ISO-8601")
+    match = re.fullmatch(r"(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2})(?:[.,](\d+))?(Z|[+-]\d{2}:?\d{2})?", value.strip())
+    if not match:
+        raise ValueError("unsupported timestamp; use ISO-8601 with seconds")
+    base, fraction, offset = match.groups()
+    fraction = fraction or ""
+    if len(fraction)>9 and any(c!="0" for c in fraction[9:]):
+        raise ValueError("fractional seconds exceed nanosecond precision")
+    digits=fraction[:9].ljust(9,"0")
+    micro,basis=parse_timestamp(base+"."+digits[:6]+(offset or ""),tz_name)
+    return micro,micro[:-1]+digits[6:]+"Z",basis,len(fraction[:9])
+
+def addresses(value):
+    values=value if isinstance(value,list) else [value]
+    return sorted({ip for item in values if (ip:=address(item))})
+
 def normalize(record, source, locator, tz_name=None, mapping=None, clock_offset=0):
     if not isinstance(record, dict):
         raise ValueError("record must be an object")
     mapping = mapping or {}
     fields = {key: lookup(record, (mapping[key],) if key in mapping else aliases)
               for key, aliases in ALIASES.items()}
-    observed, basis = parse_timestamp(fields["timestamp"], tz_name)
+    observed, precise, basis, precision = precise_timestamp(fields["timestamp"], tz_name)
+    observed_precise = precise
     timestamp = observed
     if clock_offset:
         from datetime import timedelta
         timestamp = (datetime.fromisoformat(observed.replace("Z", "+00:00")) + timedelta(seconds=clock_offset)).isoformat(timespec="microseconds").replace("+00:00", "Z")
+        precise = timestamp[:-1]+observed_precise[-4:-1]+"Z"
     fields.pop("timestamp")
     normalized = {key: scalar(value) for key, value in fields.items()}
     for key in ("source_ip", "destination_ip"):
-        normalized[key] = address(fields[key])
+        valid = addresses(fields[key])
+        normalized[key + "s"] = valid
+        normalized[key] = valid[0] if len(valid)==1 else None
     if normalized["sha256"] and not re.fullmatch(r"[a-fA-F0-9]{64}", normalized["sha256"]):
         normalized["sha256"] = None
     if normalized["sha256"]:
@@ -131,10 +154,16 @@ def normalize(record, source, locator, tz_name=None, mapping=None, clock_offset=
     identity = {"path": source["path"], "sha256": source["sha256"], "locator": locator}
     event_id = hashlib.sha256(canonical_json(identity).encode()).hexdigest()
     return {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "event_uid": event_id,
         "timestamp_utc": timestamp,
         "observed_utc": observed,
+        "timestamp_precise_utc": precise,
+        "observed_precise_utc": observed_precise,
+        "fractional_digits": precision,
+        "time_semantics": record.get("_time_semantics") or "source_record_time",
+        "upstream_reference": record.get("_upstream_reference"),
+        "upstream_event_id": record.get("_upstream_event_id"),
         "timestamp_original": fields_timestamp(record, mapping),
         "time_basis": basis,
         "clock_correction_seconds": clock_offset,

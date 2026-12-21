@@ -15,13 +15,13 @@ def correlate(events, window_seconds=300):
             groups[("host_user", host.casefold() + "|" + event["user"])].append(event)
         if host and event.get("process_guid"):
             groups[("host_process_guid", host.casefold() + "|" + event["process_guid"].casefold())].append(event)
-        for ip in {event.get("source_ip"), event.get("destination_ip")} - {None}:
+        for ip in set(event.get("source_ips",[])+event.get("destination_ips",[])) | ({event.get("source_ip"), event.get("destination_ip")} - {None}):
             groups[("ip", ip)].append(event)
         if event.get("sha256"):
             groups[("sha256", event["sha256"])].append(event)
     output = []
     for (kind, key), members in sorted(groups.items()):
-        members.sort(key=lambda e: (e["timestamp_utc"], e["event_uid"]))
+        members.sort(key=lambda e: (e.get("timestamp_precise_utc",e["timestamp_utc"]), e["event_uid"]))
         bucket = []
         def flush():
             if len(bucket) < 2:
@@ -48,7 +48,7 @@ def process_links(events):
         if e.get("process_guid"):
             key = (e["host"].casefold(), e["process_guid"].casefold())
             existing = parents.get(key)
-            if existing is None or (e["timestamp_utc"], e["event_uid"]) < (existing["timestamp_utc"], existing["event_uid"]):
+            if existing is None or (e.get("timestamp_precise_utc",e["timestamp_utc"]), e["event_uid"]) < (existing["timestamp_utc"], existing["event_uid"]):
                 parents[key] = e
     links = []
     for e in usable:

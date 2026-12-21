@@ -65,30 +65,7 @@ def records(path, adapter, year=None):
         if not nodes:
             raise ValueError("no Windows Event records found")
         for i, el in enumerate(nodes, 1):
-            row = {}
-            system = child(el, "System")
-            if system is not None:
-                for key in ("EventID", "Computer", "Channel", "EventRecordID"):
-                    item = child(system, key)
-                    if item is not None:
-                        row[key] = item.text
-                stamp = child(system, "TimeCreated")
-                if stamp is not None:
-                    row["TimeCreated"] = stamp.attrib.get("SystemTime", "")
-                provider = child(system, "Provider")
-                if provider is not None:
-                    row["Provider"] = provider.attrib.get("Name")
-            event_data = child(el, "EventData")
-            if event_data is not None:
-                row["EventData"] = []
-                for item in event_data:
-                    if local(item.tag) == "Data":
-                        key = item.attrib.get("Name")
-                        row["EventData"].append({"name": key, "value": item.text})
-                        if key and key not in row:
-                            row[key] = item.text
-            row["_event_xml"] = ET.tostring(el, encoding="unicode")
-            yield str(i), row, None
+            yield str(i), windows_event(el), None
     elif adapter == "ssh":
         with path.open(encoding="utf-8-sig") as f:
             for n, line in enumerate(f, 1):
@@ -100,6 +77,32 @@ def records(path, adapter, year=None):
                     yield str(n), None, str(exc)
     else:
         raise ValueError(f"unsupported adapter: {adapter}")
+
+def windows_event(el):
+    row = {}
+    system = child(el, "System")
+    if system is not None:
+        for key in ("EventID", "Computer", "Channel", "EventRecordID"):
+            item = child(system, key)
+            if item is not None:
+                row[key] = item.text
+        stamp = child(system, "TimeCreated")
+        if stamp is not None:
+            row["TimeCreated"] = stamp.attrib.get("SystemTime", "")
+        provider = child(system, "Provider")
+        if provider is not None:
+            row["Provider"] = provider.attrib.get("Name")
+    event_data = child(el, "EventData")
+    if event_data is not None:
+        row["EventData"] = []
+        for item in event_data:
+            if local(item.tag) == "Data":
+                key = item.attrib.get("Name")
+                row["EventData"].append({"name": key, "value": item.text})
+                if key and key not in row:
+                    row[key] = item.text
+    row["_event_xml"] = ET.tostring(el, encoding="unicode")
+    return row
 
 def local(tag):
     return tag.rsplit("}", 1)[-1]

@@ -16,6 +16,7 @@ def main(argv=None):
     b.add_argument("--case-id", default="case")
     b.add_argument("--timezone", help="IANA timezone for timestamps without offsets (no default)")
     b.add_argument("--syslog-year", type=int, help="year for classic syslog timestamps")
+    b.add_argument("--source-config",type=Path,help="JSON per-logical-path adapter/timezone/mapping configuration")
     b.add_argument("--mapping", type=Path, help="JSON normalized-field to source-field mapping")
     b.add_argument("--clock-corrections", type=Path, help="JSON logical-source-path to signed seconds mapping")
     b.add_argument("--window-seconds", type=int, default=300)
@@ -28,7 +29,7 @@ def main(argv=None):
             summary = build(opts.inputs, opts.output, opts.case_id, opts.timezone, opts.syslog_year,
                             strict_json(opts.mapping.read_text(encoding="utf-8")) if opts.mapping else None,
                             strict_json(opts.clock_corrections.read_text(encoding="utf-8")) if opts.clock_corrections else None,
-                            opts.window_seconds, opts.max_records)
+                            opts.window_seconds, opts.max_records, strict_json(opts.source_config.read_text(encoding="utf-8")) if opts.source_config else None)
             print(json.dumps({k: summary[k] for k in ("case_id", "status", "event_count", "rejection_count",
                                                      "skipped_count", "source_count", "correlation_count")}, indent=2))
             print(f"Case bundle: {opts.output}")

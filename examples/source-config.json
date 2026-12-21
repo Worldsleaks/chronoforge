@@ -1,0 +1,7 @@
+{
+  "input1/fixture/Timeline.csv": {"adapter":"mft-csv","timezone":"UTC"},
+  "input1/fixture/Prefetch.csv": {"adapter":"prefetch-csv","timezone":"UTC"},
+  "input1/fixture/journal.jsonl": {"adapter":"journal"},
+  "input1/fixture/authentication_0001.jsonl": {"adapter":"artifacthog"},
+  "input1/fixture/security.evtx": {"adapter":"evtx"}
+}
